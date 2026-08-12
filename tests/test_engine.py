@@ -1,0 +1,218 @@
+"""Engine tests — red-first proof of the core thesis.
+
+Covers: fold purity + the fold law, grammar gates (named refusals), merge
+determinism, and the full edit->ledger->projection round trip.
+"""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from valoric_reflex.engine.events import Event, Kind, Payload, Writer
+from valoric_reflex.engine.fold import _blank_doc, fold, fold_from
+from valoric_reflex.engine.grammar import Refusal, validate_document, validate_event
+from valoric_reflex.engine.log import Log, merge
+from valoric_reflex.engine.model import (
+    Document,
+    Node,
+    NodeKind,
+    TextProps,
+    TypeScale,
+)
+
+
+class TestFoldPurity(unittest.TestCase):
+    """fold is pure: same log -> same document, always."""
+
+    def test_blank_doc_has_genesis_nodes(self):
+        doc = _blank_doc()
+        self.assertIn("root", doc.nodes)
+        self.assertIn("n_hero", doc.nodes)
+        self.assertEqual(doc.nodes["root"].children, ["n_nav", "n_hero", "n_section"])
+
+    def test_fold_is_deterministic(self):
+        log = Log()
+        log.append(Event(kind=Kind.Set, payload=Payload(node="n_hero", fields={"title": "A"})))
+        log.append(Event(kind=Kind.Set, payload=Payload(node="n_hero", fields={"title": "B"})))
+        self.assertEqual(fold(log.events).nodes["n_hero"].props.title, "B")
+        self.assertEqual(fold(log.events).nodes["n_hero"].props.title, "B")  # repeatable
+
+    def test_fold_law_incremental_equals_full(self):
+        """fold_from(fold(prefix), suffix) == fold(prefix + suffix)."""
+        a = Log()
+        a.append(Event(kind=Kind.Set, payload=Payload(node="n_hero", fields={"title": "Hi"})))
+        b = Log()
+        b.append(Event(kind=Kind.Set, payload=Payload(node="n_hero", fields={"title": "Bye"})))
+
+        prefix = fold(a.events)
+        incremental = fold_from(prefix, b.events)
+        full = fold(a.events + b.events)
+        self.assertEqual(incremental.nodes["n_hero"].props.title, full.nodes["n_hero"].props.title)
+        self.assertEqual(incremental.nodes["n_hero"].props.title, "Bye")
+
+
+class TestGates(unittest.TestCase):
+    """Grammar gates refuse invalid ops by name; accept valid ones."""
+
+    def setUp(self):
+        self.doc = _blank_doc()
+
+    def test_accept_valid_set(self):
+        e = Event(kind=Kind.Set, payload=Payload(node="n_hero", fields={"title": "Hello"}))
+        self.assertIsNone(validate_event(self.doc, e))
+
+    def test_refuse_set_on_unknown_node(self):
+        e = Event(kind=Kind.Set, payload=Payload(node="ghost", fields={"title": "x"}))
+        r = validate_event(self.doc, e)
+        self.assertIsNotNone(r)
+        self.assertEqual(r.rule, "unknown_node")
+
+    def test_refuse_set_on_unknown_field(self):
+        e = Event(kind=Kind.Set, payload=Payload(node="n_hero", fields={"not_a_field": 1}))
+        r = validate_event(self.doc, e)
+        self.assertEqual(r.rule, "unknown_field")
+
+    def test_refuse_empty_fields(self):
+        e = Event(kind=Kind.Set, payload=Payload(node="n_hero", fields={}))
+        r = validate_event(self.doc, e)
+        self.assertEqual(r.rule, "empty_fields")
+
+    def test_accept_valid_add(self):
+        e = Event(kind=Kind.Add, payload=Payload(node="n_section", child="text"))
+        self.assertIsNone(validate_event(self.doc, e))
+
+    def test_refuse_add_unknown_kind(self):
+        e = Event(kind=Kind.Add, payload=Payload(node="n_section", child="teleporter"))
+        r = validate_event(self.doc, e)
+        self.assertEqual(r.rule, "unknown_kind")
+
+    def test_refuse_add_missing_child(self):
+        e = Event(kind=Kind.Add, payload=Payload(node="n_section", child=""))
+        r = validate_event(self.doc, e)
+        self.assertEqual(r.rule, "missing_child")
+
+    def test_refuse_remove_root(self):
+        e = Event(kind=Kind.Remove, payload=Payload(node="root"))
+        r = validate_event(self.doc, e)
+        self.assertEqual(r.rule, "root_locked")
+
+    def test_accept_remove_leaf(self):
+        e = Event(kind=Kind.Remove, payload=Payload(node="n_hero"))
+        self.assertIsNone(validate_event(self.doc, e))
+
+    def test_refuse_move_into_self(self):
+        e = Event(kind=Kind.Move, payload=Payload(node="n_card", to_parent="n_card"))
+        r = validate_event(self.doc, e)
+        self.assertEqual(r.rule, "self_move")
+
+    def test_refusal_is_frozen_and_readable(self):
+        r = Refusal("rule", "detail")
+        self.assertEqual(str(r), "REFUSED [rule]: detail")
+
+
+class TestLedger(unittest.TestCase):
+    """Append-only log with SHA chain + dense seq."""
+
+    def test_seq_is_dense(self):
+        log = Log()
+        for _ in range(5):
+            log.append(Event(kind=Kind.Set, payload=Payload(node="n_hero", fields={"title": "x"})))
+        self.assertEqual([e.seq for e in log.events], [0, 1, 2, 3, 4])
+
+    def test_sha_chain(self):
+        log = Log()
+        log.append(Event(kind=Kind.Set, payload=Payload(node="n_hero", fields={"title": "a"})))
+        log.append(Event(kind=Kind.Set, payload=Payload(node="n_hero", fields={"title": "b"})))
+        self.assertEqual(log.events[1].parent, log.events[0].sha)
+        self.assertNotEqual(log.events[0].sha, "")
+
+    def test_merge_is_deterministic_and_convergent(self):
+        """Two users diverge; merge converges regardless of order."""
+        a = Log()
+        a.append(Event(kind=Kind.Set, payload=Payload(node="n_hero", fields={"title": "A"})))
+        b = Log()
+        b.append(Event(kind=Kind.Set, payload=Payload(node="n_hero", fields={"title": "B"})))
+        m1 = merge(a, b)
+        m2 = merge(b, a)
+        self.assertEqual([e.sha for e in m1.events], [e.sha for e in m2.events])
+        self.assertEqual([e.seq for e in m1.events], [0, 1])
+
+    def test_merge_dedups(self):
+        a = Log()
+        e = Event(kind=Kind.Set, payload=Payload(node="n_hero", fields={"title": "A"}))
+        a.append(e)
+        m = merge(a, Log([e.model_copy()]))
+        self.assertEqual(len(m.events), 1)
+
+
+class TestRoundTrip(unittest.TestCase):
+    """The full loop: validate -> append -> fold -> document reflects the edit."""
+
+    def test_edit_through_gate_and_ledger(self):
+        doc = _blank_doc()
+        log = Log()
+        e = Event(
+            writer=Writer.Human,
+            kind=Kind.Set,
+            payload=Payload(node="n_hero", fields={"title": "Live edit"}),
+        )
+        refusal = validate_event(doc, e)
+        self.assertIsNone(refusal)
+        log.append(e)
+        new_doc = fold_from(doc, log.events)
+        self.assertEqual(new_doc.nodes["n_hero"].props.title, "Live edit")
+        # original doc untouched (immutability)
+        self.assertNotEqual(doc.nodes["n_hero"].props.title, "Live edit")
+
+    def test_add_child_then_fold(self):
+        doc = _blank_doc()
+        log = Log()
+        e = Event(kind=Kind.Add, payload=Payload(node="n_section", child="text", name="New"))
+        self.assertIsNone(validate_event(doc, e))
+        log.append(e)
+        new_doc = fold_from(doc, log.events)
+        # a new node exists and is attached to the section
+        section = new_doc.nodes["n_section"]
+        self.assertTrue(any(new_doc.nodes[c].kind == NodeKind.text for c in section.children))
+
+    def test_remove_detaches_node(self):
+        doc = _blank_doc()
+        log = Log()
+        e = Event(kind=Kind.Remove, payload=Payload(node="n_card"))
+        self.assertIsNone(validate_event(doc, e))
+        log.append(e)
+        new_doc = fold_from(doc, log.events)
+        self.assertNotIn("n_card", new_doc.nodes)
+        self.assertNotIn("n_card", new_doc.nodes["n_section"].children)
+
+    def test_refused_event_not_appended(self):
+        """A refused event must never change the document."""
+        doc = _blank_doc()
+        log = Log()
+        bad = Event(kind=Kind.Set, payload=Payload(node="ghost", fields={"title": "x"}))
+        r = validate_event(doc, bad)
+        self.assertIsNotNone(r)
+        # simulate the only-correct behavior: do not append refusals
+        if r is None:
+            log.append(bad)
+        new_doc = fold_from(doc, log.events)
+        self.assertEqual(new_doc.nodes["n_hero"].props.title, doc.nodes["n_hero"].props.title)
+
+
+class TestDocumentIntegrity(unittest.TestCase):
+    def test_validate_document_passes_for_genesis(self):
+        self.assertEqual(validate_document(_blank_doc()), [])
+
+    def test_validate_document_catches_dangling_child(self):
+        doc = _blank_doc()
+        doc.nodes["n_section"].children.append("ghost")
+        refusals = validate_document(doc)
+        self.assertTrue(any(r.rule == "dangling_child" for r in refusals))
+
+
+if __name__ == "__main__":
+    unittest.main()

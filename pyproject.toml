@@ -5,3 +5,8 @@ requires-python = ">=3.12"
 dependencies = [
     "reflex>=0.9.8",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]
