@@ -2141,54 +2141,69 @@ def _history_chip(row: EventRow) -> rx.Component:
 
 
 def bottom_rail() -> rx.Component:
-    """The builder's bottom surface — text-first, like Lovable/FlutterFlow.
+    """The builder's bottom surface — the AI chat panel.
 
-    Always visible below the preview. Three layers, bottom-up:
-      • history strip (toggleable ledger of accepted events)
-      • diff strip   (the golem's proposed edits — showcases generation+diffing)
-      • prompt input (the primary action — describe the change you want)
-    The prompt is the primary action; everything else serves the text."""
+    The chat panel is the primary action surface. The user types a prompt,
+    the golem proposes typed edits through the grammar gate, and the user
+    accepts or rejects.
+
+    Layout:
+      • Chat history (scrollable list of messages)
+      • Quick actions (generate, import, clear)
+      • Prompt input with scope/length controls
+      • Diff strip (golem proposals with accept/reject)
+    """
     return rx.vstack(
-        # --- History strip (toggleable ledger of accepted events) ---
+        # --- Chat history ---
         rx.cond(
-            EditorState.show_history,
-            rx.vstack(
-                rx.hstack(
-                    rx.icon(tag="history", size=13, color=ACCENT),
-                    rx.text("History", size="1", color=TEXT_DIM, font_weight="700", letter_spacing="0.05em"),
-                    rx.spacer(),
-                    rx.text(EditorState.event_count, size="1", color=TEXT_FAINT, font_family="monospace"),
-                    rx.button(rx.icon(tag="chevron_down", size=12), style=BUTTON_SMALL, on_click=EditorState.toggle_history, variant="ghost"),
+            EditorState.chat.length() > 0,
+            rx.scroll_area(
+                rx.vstack(
+                    rx.foreach(EditorState.chat, _chat_message),
                     spacing="2",
+                    padding="8px 12px",
                     width="100%",
-                    padding="4px 12px 2px 12px",
-                    align_items="center",
+                    align_items="start",
                 ),
-                rx.scroll_area(
-                    rx.hstack(
-                        rx.cond(
-                            EditorState.event_count > 0,
-                            rx.foreach(EditorState.history_rows, _history_chip),
-                            rx.text("No events yet — make an edit or type below.", size="1", color=TEXT_FAINT),
-                        ),
-                        spacing="1",
-                        padding="4px 12px 6px 12px",
-                        align_items="center",
-                    ),
-                    height="40px",
-                    width="100%",
-                    scroll_direction="horizontal",
-                ),
-                spacing="0",
+                height="120px",
                 width="100%",
-                background_color=SURFACE,
-                border_top=f"1px solid {BORDER}",
+                scroll_direction="vertical",
             ),
         ),
+        # --- Quick action buttons ---
+        rx.hstack(
+            rx.button(
+                rx.icon(tag="sparkles", size=12),
+                "Generate",
+                style=BUTTON_SMALL,
+                on_click=EditorState.send_chat,
+            ),
+            rx.button(
+                rx.icon(tag="file_code_2", size=12),
+                "Import",
+                style=BUTTON_SMALL,
+                on_click=EditorState.open_import_modal,
+            ),
+            rx.button(
+                rx.icon(tag="trash_2", size=12),
+                "Clear",
+                style=BUTTON_SMALL,
+                on_click=EditorState.clear_chat,
+            ),
+            rx.spacer(),
+            rx.cond(
+                EditorState.golem_busy,
+                rx.spinner(size="1", color=ACCENT),
+                rx.box(),
+            ),
+            spacing="2",
+            padding="4px 12px",
+            width="100%",
+            background_color=SURFACE,
+            border_top=f"1px solid {BORDER}",
+            align_items="center",
+        ),
         # --- Diff strip (showcases generation + diffing) ---
-        # When the golem has proposed typed edits, they surface here as a
-        # one-line summary with explicit Accept / Reject — the diff is visible,
-        # nothing is applied until accepted.
         rx.cond(
             EditorState.can_accept,
             rx.hstack(
@@ -2208,13 +2223,8 @@ def bottom_rail() -> rx.Component:
         ),
         # --- Prompt input (always visible, text first) ---
         rx.hstack(
-            rx.cond(
-                EditorState.show_history,
-                rx.button(rx.icon(tag="chevron_up", size=12), style=BUTTON_SMALL, on_click=EditorState.toggle_history, variant="ghost"),
-                rx.button(rx.icon(tag="chevron_up", size=12), "History", style=BUTTON_SMALL, on_click=EditorState.toggle_history),
-            ),
-            rx.input(
-                placeholder="Describe the change you want…  (the golem proposes typed edits through the grammar gate)",
+            rx.text_area(
+                placeholder="Describe what you want to build...",
                 value=EditorState.chat_input,
                 on_change=EditorState.set_chat_input,
                 background_color=SURFACE,
@@ -2224,6 +2234,7 @@ def bottom_rail() -> rx.Component:
                 padding="8px 10px",
                 border_radius=R_M,
                 flex="1",
+                rows="2",
                 _focus={"border_color": ACCENT, "outline": "none"},
             ),
             rx.cond(
@@ -2231,7 +2242,7 @@ def bottom_rail() -> rx.Component:
                 rx.button(rx.icon(tag="check", size=14), "Accept", style=BUTTON_ACCENT, on_click=EditorState.accept_proposal),
                 rx.button(
                     rx.icon(tag="send", size=14),
-                    "Propose",
+                    "Send",
                     style=BUTTON_ACCENT,
                     on_click=EditorState.send_chat,
                 ),
@@ -2245,6 +2256,23 @@ def bottom_rail() -> rx.Component:
         ),
         spacing="0",
         width="100%",
+    )
+
+
+def _chat_message(msg: ChatMsg) -> rx.Component:
+    """Render one chat message bubble."""
+    is_user = msg.role == "user"
+    is_golem = msg.role == "golem"
+    
+    return rx.box(
+        rx.text(msg.text, size="1", color=TEXT),
+        background_color=rx.cond(is_user, ACCENT_LIGHT, rx.cond(is_golem, "#FFF8E1", SURFACE_2)),
+        border_radius=rx.cond(is_user, "8px 2px 8px 8px", rx.cond(is_golem, "2px 8px 8px 8px", "4px")),
+        padding="6px 10px",
+        max_width="85%",
+        align_self=rx.cond(is_user, "end", "start"),
+        margin_left=rx.cond(is_user, "auto", "0"),
+        margin_right=rx.cond(is_user, "0", "auto"),
     )
 
 

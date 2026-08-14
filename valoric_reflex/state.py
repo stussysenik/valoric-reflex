@@ -1453,6 +1453,12 @@ class EditorState(rx.State):
         self.pending_proposal = []
         self.chat.append(ChatMsg(role="system", text="Proposal rejected (not billed)."))
 
+    def clear_chat(self) -> None:
+        """Clear the chat history."""
+        self.chat = []
+        self.pending_proposal = []
+        self.toast = "Chat cleared"
+
     def _golem_propose(self, text: str) -> list[Event]:
         """Propose typed events through the golem seam (LLM default, rule fallback).
 
