@@ -62,7 +62,7 @@ def _target_badge(target: str) -> rx.Component:
 
 
 def _kind_badge(kind: str) -> rx.Component:
-    color = ALIVE if kind == "store" else ACCENT
+    color = rx.cond(kind == "store", ALIVE, ACCENT)
     return _badge(kind, color)
 
 
@@ -240,15 +240,16 @@ def _chat_bubble(msg: dict) -> rx.Component:
     text = msg.get("text", "")
     is_user = role == "user"
     is_golem = role == "golem"
-    accent = ACCENT if is_user else (GOLEM if is_golem else TEXT_FAINT)
-    align = "end" if is_user else "start"
     return rx.hstack(
         rx.cond(
             is_user,
             rx.spacer(),
             rx.box(
-                rx.cond(is_golem, rx.icon(tag="sparkles", size=11, color=GOLEM))
-                if is_golem else rx.box(),
+                rx.cond(
+                    is_golem,
+                    rx.icon(tag="sparkles", size=11, color=GOLEM),
+                    rx.box(),
+                ),
                 width="22px",
                 height="22px",
                 border_radius=R_FULL,
@@ -263,7 +264,11 @@ def _chat_bubble(msg: dict) -> rx.Component:
             rx.cond(
                 is_user,
                 rx.text(text, size="2", color=TEXT),
-                rx.markdown(text, size="2") if is_golem else rx.text(text, size="2", color=TEXT_DIM),
+                rx.cond(
+                    is_golem,
+                    rx.markdown(text, size="2"),
+                    rx.text(text, size="2", color=TEXT_DIM),
+                ),
             ),
             background_color=rx.cond(is_user, ACCENT_LIGHT, SURFACE_2),
             border_radius=R_L,
@@ -279,7 +284,7 @@ def _chat_bubble(msg: dict) -> rx.Component:
         ),
         spacing="2",
         width="100%",
-        justify_content=align,
+        justify_content=rx.cond(is_user, "end", "start"),
         align_items="end",
     )
 
@@ -454,8 +459,8 @@ def dictionary_panel() -> rx.Component:
 
 def _dictionary_row(rule: dict) -> rx.Component:
     applied = rule.get("applied", False)
-    color = ALIVE if applied else TEXT_FAINT
-    icon = "check" if applied else "minus"
+    color = rx.cond(applied, ALIVE, TEXT_FAINT)
+    icon = rx.cond(applied, "check", "minus")
     return rx.hstack(
         rx.icon(tag=icon, size=12, color=color),
         rx.vstack(
@@ -499,7 +504,7 @@ def _history_row(row: dict) -> rx.Component:
 
 def _log_row(log: dict) -> rx.Component:
     level = log.get("level", "info")
-    color = ALIVE if level == "info" else (GOLEM if level == "warn" else DANGER)
+    color = rx.cond(level == "info", ALIVE, rx.cond(level == "warn", GOLEM, DANGER))
     return rx.hstack(
         rx.text(level, size="1", color=color, font_weight="700", font_family="monospace", width="48px"),
         rx.text(log.get("message", ""), size="1", color=TEXT, flex="1"),

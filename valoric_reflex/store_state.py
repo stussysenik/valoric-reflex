@@ -146,7 +146,7 @@ class StoreState(rx.State):
             version=d.get("version", 0),
         )
 
-    @property
+    @rx.var
     def selected_item(self) -> dict | None:
         for i in self._items:
             if i.get("key") == self.selected_key:

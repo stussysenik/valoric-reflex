@@ -147,6 +147,13 @@ def toolbar() -> rx.Component:
             style=BUTTON_SMALL,
             on_click=EditorState.new_project,
         ),
+        # Import existing code — brownfield diffing
+        rx.button(
+            rx.icon(tag="file_code_2", size=14),
+            "Import",
+            style=BUTTON_SMALL,
+            on_click=EditorState.open_import_modal,
+        ),
         rx.spacer(),
         # Device frame + history + publish
         rx.hstack(
@@ -488,6 +495,7 @@ def _actions_tab() -> rx.Component:
                 align_items="start",
             ),
         ),
+        _import_modal(),
         width="100%",
         align_items="start",
     )
@@ -2324,9 +2332,160 @@ def workbench() -> rx.Component:
                 ),
             ),
         ),
+        _import_modal(),
         width="100%",
         height="100vh",
         overflow="hidden",
         background_color=BG,
         spacing="0",
+    )
+
+
+# ----------------------------------------------------------------------
+# Import Modal — Brownfield Diffing
+# ----------------------------------------------------------------------
+IMPORT_MODAL_STYLE = {
+    "background_color": SURFACE,
+    "border_radius": "8px",
+    "border": f"1px solid {BORDER}",
+    "box_shadow": "0 8px 32px rgba(0,0,0,0.18)",
+    "padding": "0",
+}
+
+
+def _import_modal() -> rx.Component:
+    return rx.cond(
+        EditorState.show_import_modal,
+        # Modal overlay
+        rx.box(
+            # Backdrop
+            rx.box(
+                position="fixed", top="0", left="0", right="0", bottom="0",
+                background_color="rgba(0,0,0,0.4)", z_index="100",
+                on_click=EditorState.close_import_modal,
+            ),
+            # Modal content
+            rx.box(
+                rx.vstack(
+                    # Header
+                    rx.hstack(
+                        rx.icon(tag="file_code_2", size=16, color=ACCENT),
+                        rx.text("Import Existing Code", size="3", color=TEXT, font_weight="700"),
+                        rx.spacer(),
+                        rx.button(
+                            rx.icon(tag="x", size=14),
+                            style=BUTTON_SMALL,
+                            on_click=EditorState.close_import_modal,
+                        ),
+                        width="100%",
+                        padding="12px 16px",
+                        border_bottom=f"1px solid {BORDER}",
+                        align_items="center",
+                    ),
+                    # Body
+                    rx.vstack(
+                        rx.text(
+                            "Paste HTML/JSX below. The parser extracts structure and proposes it as typed events.",
+                            size="1", color=TEXT_DIM,
+                        ),
+                        rx.text_area(
+                            placeholder='<div>\n  <h1>Hello World</h1>\n  <p>Imported from existing code.</p>\n  <button>Click me</button>\n</div>',
+                            value=EditorState.imported_code,
+                            on_change=EditorState.set_imported_code,
+                            background_color=SURFACE,
+                            border=f"1px solid {BORDER}",
+                            color=TEXT,
+                            font_family="monospace",
+                            font_size="12px",
+                            padding="10px",
+                            border_radius=R_M,
+                            rows="10",
+                            width="100%",
+                            _focus={"border_color": ACCENT, "outline": "none"},
+                        ),
+                        # Diff summary
+                        rx.cond(
+                            EditorState.import_diff_summary != "",
+                            rx.box(
+                                rx.hstack(
+                                    rx.icon(tag="git_compare", size=14, color=ACCENT),
+                                    rx.text(
+                                        EditorState.import_diff_summary,
+                                        size="1", color=ACCENT, font_weight="500",
+                                    ),
+                                    spacing="2",
+                                    align_items="center",
+                                ),
+
+                                padding="8px 12px",
+                                background_color=ACCENT_LIGHT,
+                                border_radius=R_M,
+                                width="100%",
+                            ),
+                        ),
+                        spacing="3",
+                        padding="16px",
+                        width="100%",
+                    ),
+                    # Footer
+                    rx.hstack(
+                        rx.cond(
+                            EditorState.import_busy,
+                            rx.spinner(size="1", color=ACCENT),
+                            rx.box(),
+                        ),
+                        rx.spacer(),
+                        rx.button(
+                            rx.icon(tag="x", size=13),
+                            "Cancel",
+                            style=BUTTON_SMALL,
+                            on_click=EditorState.close_import_modal,
+                        ),
+                        rx.cond(
+                            EditorState.import_parsed_events.length() > 0,
+                            rx.hstack(
+                                rx.button(
+                                    rx.icon(tag="x", size=13),
+                                    "Reject",
+                                    style=BUTTON_SMALL,
+                                    on_click=EditorState.reject_import,
+                                ),
+                                rx.button(
+                                    rx.icon(tag="check", size=13),
+                                    "Accept",
+                                    style=BUTTON_ACCENT,
+                                    on_click=EditorState.apply_import,
+                                ),
+                                spacing="2",
+                            ),
+                            rx.button(
+                                rx.icon(tag="play", size=13),
+                                "Parse",
+                                style=BUTTON_ACCENT,
+                                on_click=EditorState.parse_import,
+                            ),
+                        ),
+                        spacing="2",
+                        padding="12px 16px",
+                        border_top=f"1px solid {BORDER}",
+                        width="100%",
+                        align_items="center",
+                    ),
+                    spacing="0",
+                    width="600px",
+                    max_width="90vw",
+                    max_height="80vh",
+                ),
+                position="fixed",
+                top="50%", left="50%",
+                transform="translate(-50%, -50%)",
+                z_index="101",
+                style=IMPORT_MODAL_STYLE,
+            ),
+            position="fixed", top="0", left="0", right="0", bottom="0",
+            z_index="100",
+            display="flex",
+            align_items="center",
+            justify_content="center",
+        ),
     )

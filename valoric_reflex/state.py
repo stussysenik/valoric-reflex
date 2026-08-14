@@ -355,6 +355,13 @@ class EditorState(rx.State):
     loop_auto_run: bool = False  # tick forward one gen/step when running
     loop_tick_ms: int = 700
 
+    # --- Brownfield diffing (import existing code, show diffs, merge) ---
+    show_import_modal: bool = False
+    imported_code: str = ""
+    import_parsed_events: list[dict] = []  # parsed events from imported code
+    import_diff_summary: str = ""
+    import_busy: bool = False
+
     # --- status ---
     toast: str = ""
 
@@ -1342,6 +1349,60 @@ class EditorState(rx.State):
         self.selected = ""
         self.cursor = 0
         self.project_seed = "seed"
+        self.toast = "Loaded demo landing page"
+
+    # ------------------------------------------------------------------
+    # Brownfield diffing — import existing code, show diffs, merge
+    # ------------------------------------------------------------------
+    def open_import_modal(self) -> None:
+        self.show_import_modal = True
+        self.imported_code = ""
+        self.import_parsed_events = []
+        self.import_diff_summary = ""
+
+    def close_import_modal(self) -> None:
+        self.show_import_modal = False
+        self.imported_code = ""
+        self.import_parsed_events = []
+        self.import_diff_summary = ""
+
+    def set_imported_code(self, code: str) -> None:
+        self.imported_code = code
+
+    def parse_import(self) -> None:
+        """Parse imported code into Valoric events and show the diff."""
+        if not self.imported_code.strip():
+            self.import_diff_summary = "Paste some code first."
+            return
+        self.import_busy = True
+        events = _parse_brownfield_code(self.imported_code, self.doc)
+        self.import_parsed_events = [e.model_dump(mode="json") for e in events]
+        self.import_diff_summary = f"Parsed {len(events)} structural changes from imported code."
+        self.import_busy = False
+
+    def apply_import(self) -> None:
+        """Apply the parsed import events to the ledger."""
+        for d in self.import_parsed_events:
+            self._append_to_log(Event(**d))
+        self.import_parsed_events = []
+        self.show_import_modal = False
+        self.chat.append(ChatMsg(role="system", text="Imported code applied to document."))
+        self.toast = "Imported code applied"
+
+    def reject_import(self) -> None:
+        """Reject the parsed import."""
+        self.import_parsed_events = []
+        self.show_import_modal = False
+        self.chat.append(ChatMsg(role="system", text="Import rejected."))
+
+    def import_stats(self) -> dict:
+        """Return import stats for the UI."""
+        return {
+            "nodes_added": len([e for e in self.import_parsed_events if e.get("kind") == "add"]),
+            "fields_set": len([e for e in self.import_parsed_events if e.get("kind") == "set"]),
+            "total_events": len(self.import_parsed_events),
+        }
+        self.project_seed = "seed"
         self.toast = "Loaded demo project"
 
     # ------------------------------------------------------------------
@@ -1465,6 +1526,134 @@ def _extract_value(text: str) -> str:
     if m:
         return m.group(1).strip()
     return ""
+
+
+def _parse_brownfield_code(code: str, current_doc: Document) -> list[Event]:
+    """Parse imported HTML/JSX code into Valoric events.
+    
+    A simple regex-based parser that extracts structure from HTML-like code
+    and converts it to Valoric Add/Set events. Handles the common patterns
+    a user would paste from an existing project.
+    
+    Note: the fold engine derives child node id from the `child` field (the
+    kind name), so the first node of each kind owns that id and subsequent
+    Set events target it. This is v0 — enough to showcase brownfield diffing.
+    """
+    import re
+    
+    events = []
+    
+    # Map HTML tags to Valoric node kinds + default props
+    _KIND_MAP: dict[str, tuple[str, dict]] = {
+        'h1': ('text', {'size': '3xl'}),
+        'h2': ('text', {'size': '2xl'}),
+        'h3': ('text', {'size': 'xl'}),
+        'h4': ('text', {'size': 'lg'}),
+        'h5': ('text', {'size': 'md'}),
+        'h6': ('text', {'size': 'sm'}),
+        'p': ('text', {}),
+        'span': ('text', {}),
+        'a': ('link', {}),
+        'button': ('button', {}),
+        'img': ('image', {}),
+        'div': ('container', {}),
+        'section': ('section', {}),
+        'main': ('section', {}),
+        'header': ('section', {}),
+        'footer': ('section', {}),
+        'nav': ('nav', {}),
+        'hr': ('divider', {}),
+        'br': ('spacer', {}),
+        'ul': ('container', {}),
+        'ol': ('container', {}),
+        'li': ('text', {}),
+        'article': ('section', {}),
+        'aside': ('container', {}),
+        'form': ('container', {}),
+        'input': ('text', {}),
+        'textarea': ('text', {}),
+        'select': ('text', {}),
+        'table': ('container', {}),
+        'tr': ('container', {}),
+        'td': ('text', {}),
+        'th': ('text', {}),
+    }
+    
+    def _extract_attrs(tag_str: str) -> dict:
+        attrs = {}
+        for m in re.finditer(r'(\w+)="([^"]*)"', tag_str):
+            attrs[m.group(1)] = m.group(2)
+        return attrs
+    
+    # Find all tags with content
+    tag_pattern = re.compile(r'<(\w+)([^>]*)>([^<]*)</\1>', re.DOTALL)
+    matches = tag_pattern.findall(code)
+    
+    if not matches:
+        matches = [('div', '', code.strip())]
+    
+    parent_id = current_doc.root
+    seen_kinds: set[str] = set()
+    
+    for tag_name, attrs_str, content in matches:
+        tag_lower = tag_name.lower()
+        attrs = _extract_attrs(attrs_str)
+        
+        if tag_lower in _KIND_MAP:
+            kind_name, extra_props = _KIND_MAP[tag_lower]
+        else:
+            kind_name = 'text'
+            extra_props = {}
+        
+        # The fold engine uses the kind name as the node id for Add events.
+        # We add each kind once; subsequent tags of the same kind update
+        # the same node's props (showcases incremental diffing).
+        is_first = kind_name not in seen_kinds
+        seen_kinds.add(kind_name)
+        
+        # Build props from content + attrs
+        props = dict(extra_props)
+        text = content.strip()
+        
+        if kind_name == 'text':
+            props['text'] = text
+        elif kind_name == 'button':
+            props['label'] = text or attrs.get('value', 'Button')
+        elif kind_name == 'link':
+            props['text'] = text or 'Link'
+            props['href'] = attrs.get('href', '#')
+        elif kind_name == 'image':
+            props['src'] = attrs.get('src', '')
+            props['alt'] = attrs.get('alt', '')
+        elif kind_name == 'nav':
+            props['brand'] = text or 'Brand'
+        elif kind_name == 'hero':
+            props['title'] = text or 'Hero'
+        
+        if is_first:
+            # Add the node (child field = kind name = node id in fold)
+            events.append(Event(
+                writer=Writer.Golem,
+                kind=Kind.Add,
+                payload=Payload(
+                    node=parent_id,
+                    child=kind_name,
+                    name=attrs.get('class', kind_name),
+                )
+            ))
+        
+        # Set props on the node (id = kind name)
+        if props:
+            events.append(Event(
+                writer=Writer.Golem,
+                kind=Kind.Set,
+                payload=Payload(
+                    node=kind_name,
+                    fields=props,
+                )
+            ))
+    
+    return events
 
 
 def _describe_event(e: Event) -> str:
