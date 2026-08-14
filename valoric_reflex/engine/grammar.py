@@ -19,6 +19,38 @@ from .model import Document, NodeKind
 # typed fields). Maps python value -> the pydantic-expected kind.
 _SCALAR_TYPES = (int, str, bool, float)
 
+# Node-level fields live on Node itself (not in the kind-specific props union).
+# They are the universal layout + style bag every node shares — the Properties
+# / Lay Out / Effects inspector. The gate validates each by its python type and
+# refuses anything not in this closed set, exactly like props fields.
+_NODE_FIELDS: dict[str, type] = {
+    "name": str,
+    "visible": bool,
+    "opacity": float,
+    "elevation": int,
+    "direction": str,
+    "justify": str,
+    "align": str,
+    "wrap": str,
+    "gap": int,
+    "padding": int,
+    "radius": int,
+    "bg": str,
+}
+
+
+def _validate_layout_value(value: object) -> Optional[Refusal]:
+    """Layout is a dict of integer rect coords {x,y,w,h}. Constructive: partial
+    updates allowed (missing keys keep their prior value in the fold)."""
+    if not isinstance(value, dict):
+        return Refusal("bad_layout", "layout must be a dict of integer coords {x,y,w,h}")
+    for k, v in value.items():
+        if k not in ("x", "y", "w", "h"):
+            return Refusal("bad_layout_key", f"unknown layout coord '{k}'")
+        if not isinstance(v, int):
+            return Refusal("bad_layout_value", f"layout '{k}' must be an integer, got {type(v).__name__}")
+    return None
+
 
 @dataclass(frozen=True)
 class Refusal:
@@ -62,6 +94,20 @@ def validate_event(doc: Document, event: Event) -> Optional[Refusal]:
         if not p.fields:
             return Refusal("empty_fields", "set requires at least one field")
         for key, value in p.fields.items():
+            # exact-placement box (x/y/w/h) — a partial dict of ints
+            if key == "layout":
+                if err := _validate_layout_value(value):
+                    return err
+                continue
+            # universal node-level layout/style fields
+            if key in _NODE_FIELDS:
+                if value is not None and not isinstance(value, _NODE_FIELDS[key]):
+                    return Refusal(
+                        "bad_scalar",
+                        f"field '{key}' expects {_NODE_FIELDS[key].__name__}, got {type(value).__name__}",
+                    )
+                continue
+            # kind-specific content fields (text, label, href, src, ...)
             if not hasattr(node.props, key):
                 return Refusal(
                     "unknown_field",
@@ -102,6 +148,21 @@ def validate_event(doc: Document, event: Event) -> Optional[Refusal]:
             return err
         if p.node == p.to_parent:
             return Refusal("self_move", "a node cannot be moved into itself")
+        return None
+
+    # --- Pulse: a running creation fired (counter++, toggle, ...). The target
+    # must exist; the delta must be flat scalars (no nested runtime writes). ---
+    if event.kind == Kind.Pulse:
+        if err := _node_exists(doc, p.node):
+            return err
+        if not p.fields:
+            return Refusal("empty_fields", "pulse requires at least one runtime field")
+        for key, value in p.fields.items():
+            if value is not None and not isinstance(value, _SCALAR_TYPES):
+                return Refusal(
+                    "bad_scalar",
+                    f"runtime field '{key}' expects a scalar, got {type(value).__name__}",
+                )
         return None
 
     return Refusal("unknown_kind", f"event kind '{event.kind}' is not in the closed set")

@@ -30,6 +30,7 @@ class Kind(str, Enum):
     Add = "add"  # add a child node at an index
     Remove = "remove"  # remove a node (and its subtree)
     Move = "move"  # reparent / reorder a node
+    Pulse = "pulse"  # a running creation fired (counter++, toggle, ...) — runtime state
 
 
 class Payload(BaseModel):

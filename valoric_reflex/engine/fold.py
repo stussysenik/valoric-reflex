@@ -7,16 +7,15 @@ everything the new events don't touch. Both paths yield byte-identical documents
 
 from __future__ import annotations
 
-from copy import deepcopy
 from typing import Any
 
 from .events import Event, Kind
-from .grammar import Refusal, validate_event
-from .log import Log
+from .grammar import _NODE_FIELDS
 from .model import (
     ButtonProps,
     CardProps,
     ContainerProps,
+    CounterProps,
     DividerProps,
     Document,
     HeroProps,
@@ -45,6 +44,7 @@ _KIND_FACTORY: dict[NodeKind, type[NodeProps]] = {
     NodeKind.nav: NavProps,
     NodeKind.divider: DividerProps,
     NodeKind.spacer: SpacerProps,
+    NodeKind.counter: CounterProps,
 }
 
 
@@ -60,6 +60,18 @@ def _set_field(node: Node, field: str, value: Any) -> None:
         object.__setattr__(node.props, field, value)  # pydantic: set directly
 
 
+def _set_node_field(node: Node, field: str, value: Any) -> None:
+    """Write a universal node-level field (name/visible/opacity/.../bg). These
+    live on Node, not in the props union. The gate already validated the type."""
+    if field == "layout":
+        # partial rect update: merge the supplied coords into the existing box
+        cur = node.layout
+        node.layout = cur.model_copy(update={k: v for k, v in value.items() if hasattr(cur, k)})
+        return
+    if hasattr(node, field):
+        object.__setattr__(node, field, value)
+
+
 def _apply_event(doc: Document, event: Event) -> None:
     """Apply one validated event to the document in place."""
     p = event.payload
@@ -68,7 +80,11 @@ def _apply_event(doc: Document, event: Event) -> None:
         if node is None:
             return
         for key, value in p.fields.items():
-            _set_field(node, key, value)
+            # route node-level layout/style fields vs kind-specific props
+            if key == "layout" or key in _NODE_FIELDS:
+                _set_node_field(node, key, value)
+            else:
+                _set_field(node, key, value)
         return
 
     if event.kind == Kind.Add:
@@ -112,6 +128,17 @@ def _apply_event(doc: Document, event: Event) -> None:
             target.children.insert(p.index, node_id)
         return
 
+    if event.kind == Kind.Pulse:
+        # A running creation fired. node must exist; fields are the runtime delta.
+        # A counter pulse carries {"count": <new absolute value>}; we store it as-is
+        # (the UI computes the delta, the ledger records the resulting state).
+        if p.node not in doc.nodes:
+            return
+        rt = doc.runtime.setdefault(p.node, {})
+        for key, value in p.fields.items():
+            rt[key] = value
+        return
+
 
 def _fresh_id(doc: Document) -> NodeId:
     i = len(doc.nodes)
@@ -134,6 +161,17 @@ def fold_from(doc: Document, events: list[Event]) -> Document:
     for e in events:
         _apply_event(copy, e)
     return copy
+
+
+def blank_seed() -> Document:
+    """A bare root container — the blank canvas for generating a NEW project.
+
+    The golem scaffolds into this via Add/Set events exactly like any other doc;
+    starting from empty is what makes generation feel like creation rather than
+    editing someone else's landing page. The grammar gate still governs every
+    event, so an invalid proposal is still refused by name."""
+    root = Node(id="root", kind=NodeKind.container, props=ContainerProps(), name="Root")
+    return Document(root="root", title="Untitled", nodes={"root": root}, runtime={})
 
 
 def _blank_doc() -> Document:
@@ -180,6 +218,12 @@ def _blank_doc() -> Document:
         props=ButtonProps(label="Get started", variant="primary"),
         name="CTA",
     )
+    counter = Node(
+        id="n_counter",
+        kind=NodeKind.counter,
+        props=CounterProps(label="Count"),
+        name="Counter",
+    )
     doc = Document(
         root="root",
         title="Valoric",
@@ -192,10 +236,15 @@ def _blank_doc() -> Document:
             "n_heading": heading,
             "n_body": body,
             "n_cta": cta,
+            "n_counter": counter,
         },
+        # The counter's live count is seeded here as runtime state. It is a fold
+        # product (kept by Pulse events), exactly like the node map is kept by
+        # Add/Set — one document, every surface.
+        runtime={"n_counter": {"count": 0}},
     )
     root.children = ["n_nav", "n_hero", "n_section"]
-    section.children = ["n_card"]
+    section.children = ["n_card", "n_counter"]
     card.children = ["n_heading", "n_body", "n_cta"]
     return doc
 

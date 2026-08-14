@@ -3,6 +3,8 @@ name = "valoric-reflex"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+    "anthropic>=0.121.0",
+    "fastapi>=0.141.1",
     "reflex>=0.9.8",
 ]
 

@@ -8,8 +8,7 @@ so offline conflicts are unrepresentable at the state level.
 
 from __future__ import annotations
 
-from .events import Event, Kind, event_sha
-from .model import Document, NodeId
+from .events import Event
 
 
 class Log:

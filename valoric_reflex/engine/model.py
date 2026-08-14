@@ -13,7 +13,7 @@ Colors/sizes/spacing/radii are closed token enums, not free strings.
 from __future__ import annotations
 
 from enum import Enum
-from typing import Annotated, Literal, Union
+from typing import Annotated, Any, Literal, Union
 
 from pydantic import BaseModel, Field
 
@@ -198,6 +198,14 @@ class SpacerProps(BaseModel):
     height: Spacing = Spacing.s5
 
 
+class CounterProps(BaseModel):
+    """A running counter. Structure (label) lives here; the live count lives in
+    the document's `runtime` map, folded from Pulse events — not a hidden cell."""
+
+    kind: Literal["counter"] = "counter"
+    label: str = "Count"
+
+
 # Discriminated union: the `kind` field selects the payload.
 NodeProps = Annotated[
     Union[
@@ -212,6 +220,7 @@ NodeProps = Annotated[
         NavProps,
         DividerProps,
         SpacerProps,
+        CounterProps,
     ],
     Field(discriminator="kind"),
 ]
@@ -229,10 +238,18 @@ class NodeKind(str, Enum):
     nav = "nav"
     divider = "divider"
     spacer = "spacer"
+    counter = "counter"
 
 
 class Node(BaseModel):
-    """One node in the document tree. id is the stable address for events."""
+    """One node in the document tree. id is the stable address for events.
+
+    ``props`` holds the kind-specific CONTENT (text, label, href, src, ...).
+    The fields below are the UNIVERSAL layout + style bag — the same inspector
+    fields every node shares (Properties / Lay Out / Effects in the FlutterFlow
+    reference). Keeping them on the node, not in the props union, means one
+    inspector serves every kind, and exact placement (layout.x/y/w/h) is a
+    first-class, grammar-gated edit like any other field."""
 
     id: NodeId
     kind: NodeKind
@@ -241,10 +258,62 @@ class Node(BaseModel):
     layout: LayoutBox = Field(default_factory=LayoutBox)
     name: str = ""  # human label (auto-derived from props if empty)
 
+    # --- universal layout + style (the shared inspector fields) ---
+    visible: bool = True
+    opacity: float = 1.0
+    elevation: int = 0
+    direction: str = "column"  # "row" | "column"
+    justify: str = "start"
+    align: str = "start"
+    wrap: str = "nowrap"
+    gap: int = 12
+    padding: int = 16
+    radius: int = 4
+    bg: str = ""  # palette token or "" for none
+
+
+# Closed enum sets for the universal string fields (the inspector shows these
+# as short dropdowns, matching the reference's select fields). They are str
+# enums so a bad value is unrepresentable at the gate.
+
+
+class Direction(str, Enum):
+    row = "row"
+    column = "column"
+
+
+class Justify(str, Enum):
+    start = "start"
+    center = "center"
+    end = "end"
+    between = "between"
+    around = "around"
+
+
+class Align(str, Enum):
+    start = "start"
+    center = "center"
+    end = "end"
+    stretch = "stretch"
+
+
+class Wrap(str, Enum):
+    nowrap = "nowrap"
+    wrap = "wrap"
+
 
 class Document(BaseModel):
-    """The canonical app document: a root id + flat node map (IR, not DOM)."""
+    """The canonical app document: a root id + flat node map (IR, not DOM).
+
+    `runtime` is the per-node live state of running creations (counters, toggles,
+    ...). It is NOT structure — it is folded from Pulse events the same way the
+    node map is folded from Set/Add/Remove/Move. A counter increment is an event in
+    the ledger; the count is a fold product, not a hidden mutable cell. This is
+    what makes a running creation a *projection of one document*, identical to the
+    canvas and the code projection.
+    """
 
     root: NodeId = "root"
     nodes: dict[NodeId, Node] = Field(default_factory=dict)
     title: str = "Untitled"
+    runtime: dict[NodeId, dict[str, Any]] = Field(default_factory=dict)

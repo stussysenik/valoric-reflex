@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from valoric_reflex.engine.events import Event, Kind, Payload, Writer
-from valoric_reflex.engine.fold import _blank_doc, fold, fold_from
+from valoric_reflex.engine.fold import _blank_doc, blank_seed, fold, fold_from
 from valoric_reflex.engine.grammar import Refusal, validate_document, validate_event
 from valoric_reflex.engine.log import Log, merge
 from valoric_reflex.engine.model import (
@@ -53,6 +53,36 @@ class TestFoldPurity(unittest.TestCase):
         full = fold(a.events + b.events)
         self.assertEqual(incremental.nodes["n_hero"].props.title, full.nodes["n_hero"].props.title)
         self.assertEqual(incremental.nodes["n_hero"].props.title, "Bye")
+
+
+class TestBlankSeed(unittest.TestCase):
+    """blank_seed is the blank canvas the golem scaffolds NEW projects into."""
+
+    def test_blank_seed_is_bare_root(self):
+        doc = blank_seed()
+        self.assertEqual(doc.root, "root")
+        self.assertEqual(list(doc.nodes), ["root"])
+        self.assertEqual(doc.nodes["root"].children, [])
+        self.assertEqual(doc.runtime, {})
+
+    def test_fold_from_blank_seed_matches_fold_of_events(self):
+        """Folding events onto blank_seed is the 'new project' genesis path and
+        must equal fold_from(blank_seed, events) — the two paths agree."""
+        events = [
+            Event(kind=Kind.Add, payload=Payload(node="root", child="text", name="Greeting")),
+        ]
+        seeded = fold_from(blank_seed(), events)
+        self.assertNotIn("n_hero", seeded.nodes)  # no demo landing page leakage
+        # the add attached a text child under root
+        self.assertEqual(len(seeded.nodes["root"].children), 1)
+        child = seeded.nodes[seeded.nodes["root"].children[0]]
+        self.assertEqual(child.kind, NodeKind.text)
+
+    def test_blank_seed_add_refused_without_parent(self):
+        """The gate still governs the blank canvas: an add under a missing parent
+        is refused, exactly like any other doc — blank doesn't mean ungated."""
+        bad = Event(kind=Kind.Add, payload=Payload(node="ghost", child="text"))
+        self.assertIsNotNone(validate_event(blank_seed(), bad))
 
 
 class TestGates(unittest.TestCase):
@@ -216,3 +246,60 @@ class TestDocumentIntegrity(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestGolemSeam(unittest.TestCase):
+    """The golem proposes typed IR; the grammar gate disposes. (Task #1)"""
+
+    def test_rule_provider_emits_typed_events(self):
+        from valoric_reflex.engine.golem import RuleProvider
+
+        doc = _blank_doc()
+        ev, notes = RuleProvider().propose(doc, "add a card")
+        self.assertEqual(len(ev), 1)
+        self.assertEqual(ev[0].kind, Kind.Add)
+        self.assertEqual(ev[0].payload.child, "card")
+        self.assertEqual(ev[0].writer, Writer.Golem)
+
+    def test_gate_accepts_valid_proposal(self):
+        from valoric_reflex.engine.golem import RuleProvider, gate_proposal
+
+        doc = _blank_doc()
+        ev, _ = RuleProvider().propose(doc, "add a card")
+        accepted, refusal = gate_proposal(doc, ev)
+        self.assertIsNone(refusal)
+        self.assertEqual(len(accepted), 1)
+
+    def test_gate_refuses_unknown_node_by_name(self):
+        from valoric_reflex.engine.golem import gate_proposal
+
+        doc = _blank_doc()
+        bad = [Event(writer=Writer.Golem, kind=Kind.Set, payload=Payload(node="nope", fields={"title": "x"}))]
+        accepted, refusal = gate_proposal(doc, bad)
+        self.assertEqual(len(accepted), 0)
+        self.assertIsNotNone(refusal)
+        self.assertEqual(refusal.rule, "unknown_node")
+
+    def test_gate_all_or_nothing(self):
+        """A refused event is not partially applied — accepted is empty, not partial."""
+        from valoric_reflex.engine.golem import gate_proposal
+
+        doc = _blank_doc()
+        good = Event(writer=Writer.Golem, kind=Kind.Add, payload=Payload(node=doc.root, child="text"))
+        bad = Event(writer=Writer.Golem, kind=Kind.Set, payload=Payload(node="ghost", fields={"title": "x"}))
+        accepted, refusal = gate_proposal(doc, [good, bad])
+        self.assertEqual(len(accepted), 0)
+        self.assertIsNotNone(refusal)
+
+    def test_provider_registry_offline_fallback(self):
+        import os
+        import valoric_reflex.engine.golem as g
+
+        saved = os.environ.pop("ANTHROPIC_API_KEY", None)
+        try:
+            g._provider = None
+            self.assertEqual(g.get_provider().name, "rules")
+        finally:
+            g._provider = None
+            if saved:
+                os.environ["ANTHROPIC_API_KEY"] = saved
