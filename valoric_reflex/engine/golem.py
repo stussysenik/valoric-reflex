@@ -50,6 +50,15 @@ _KIND_FIELDS: dict[str, list[str]] = {
     "divider": ["color"],
     "spacer": ["height"],
     "counter": ["label"],
+    "heading": ["text", "level"],
+    "todo": ["text", "checked"],
+    "bullet_list": ["text"],
+    "numbered_list": ["text", "number"],
+    "toggle": ["title"],
+    "quote": ["text"],
+    "callout": ["text", "emoji", "bg"],
+    "code": ["text", "language"],
+    "page": ["title", "icon"],
 }
 
 

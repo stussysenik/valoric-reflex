@@ -1,4 +1,4 @@
-"""Reflex state — the single source of truth that wires the engine to the UI.
+"""Reflex state - the single source of truth that wires the engine to the UI.
 
 The State owns the Log (the ledger). The Document is a derived/computed view
 (fold of the log). Every accepted edit is a typed Event that passes the grammar
@@ -102,11 +102,11 @@ class EventRow(BaseModel):
 
 
 class ContentRow(BaseModel):
-    """One editable text line in the Content surface — double-tap to edit.
+    """One editable text line in the Content surface - double-tap to edit.
 
     Every text-bearing node in the document (text, button, link, hero, ...)
     becomes one row. Editing it dispatches a Set event through the same grammar
-    gate as every other edit — text is a first-class citizen of the ledger."""
+    gate as every other edit - text is a first-class citizen of the ledger."""
 
     id: str = ""
     kind: str = ""
@@ -174,7 +174,7 @@ class LiveRow(TypedDict, total=False):
     layout_w: int
     layout_h: int
     # Precomputed per-CSS-property style VALUES (plain strings; "" = unset).
-    # Stored as individual scalars — NOT a dict — so the render fn can apply
+    # Stored as individual scalars - NOT a dict - so the render fn can apply
     # each via row.get() as a style value (Reflex allows Vars as individual
     # style values, but rejects spreading a Var dict). Conditional keys are
     # decided here: width set only when w>0, shadow only when elevation>0, etc.
@@ -297,7 +297,7 @@ class EditorState(rx.State):
     chat_input: str = ""
     chat: list[ChatMsg] = []
     last_refusal: str = ""  # last gate refusal shown to the user (the "goomba")
-    refused_count: int = 0  # total grammar-gate refusals — "failures". In Valoric
+    refused_count: int = 0  # total grammar-gate refusals - "failures". In Valoric
     # these NEVER enter the ledger and are NEVER billable (the product thesis).
     pending_proposal: list[dict] = []  # golem-proposed events awaiting accept/reject
     golem_busy: bool = False
@@ -373,6 +373,25 @@ class EditorState(rx.State):
 
     def _append_to_log(self, event: Event) -> None:
         self._log.append(event.model_dump(mode="json"))
+
+    async def _bootstrap(self) -> None:
+        """One-time startup: ensure a default project exists and load its events."""
+        if self._bootstrapped:
+            return
+        self._bootstrapped = True
+        pid, name = ensure_default_project()
+        self.project_id = pid
+        self.project_name = name
+        events = load_events(pid)
+        self._log = events
+        self._refresh_project_list()
+
+    def _refresh_project_list(self) -> None:
+        """Reload the project list from SQLite into project_list."""
+        self.project_list = [
+            {"id": p["id"], "name": p["name"]}
+            for p in list_projects()
+        ]
 
     # ------------------------------------------------------------------
     # Derived views (projections of the ledger)
@@ -457,14 +476,14 @@ class EditorState(rx.State):
     def live_rows(self) -> list[LiveRow]:
         """Flattened, render-order rows for the live (running) canvas.
 
-        The canvas can't recurse through the reactive ``doc`` tree (``doc`` is a
-        Var at build time, so Python ``if``/``isinstance`` on it won't compile).
-        Instead we precompute ONE plain list of rows here — each a dict of plain
+        The canvas cannot recurse through the reactive ``doc`` tree (``doc`` is a
+        Var at build time, so Python ``if``/``isinstance`` on it will not compile).
+        Instead we precompute ONE plain list of rows here - each a dict of plain
         values (id, kind, depth, and the kind-specific props the renderer needs,
         including a counter's live ``count``). The UI just ``rx.foreach``s this
         list and ``rx.cond``s on ``kind``. Because every value is plain, event
         handlers (pulse/reset) resolve their args at click time, and the count
-        re-reads on every fold — a running creation, projected from one document.
+        re-reads on every fold - a running creation, projected from one document.
         """
         doc = self.doc
         root = doc.nodes.get(doc.root)
@@ -490,7 +509,7 @@ class EditorState(rx.State):
         """Build one render-row dict for a node (plain values only).
 
         Every value here is a plain Python value computed at state time, so the
-        render fn only does .get() + rx.cond — no Python if/arithmetic/or on
+        render fn only does .get() + rx.cond - no Python if/arithmetic/or on
         reactive values at compile time. Tricky bits are resolved here:
         - indent string (depth is a real int now, not a Var)
         - image src fallback (``or`` on a reactive var would fail)
@@ -524,7 +543,7 @@ class EditorState(rx.State):
         elif kind == "nav":
             row["brand"] = p.brand
             # Joined at state time (p.links is a real list here) so the render
-            # fn needs no nested rx.foreach — avoids a ForeachVarError on the
+            # fn needs no nested rx.foreach - avoids a ForeachVarError on the
             # untyped dict access. Links render as accent-colored text chips.
             row["links_text"] = "   ".join(lnk for lnk in p.links)
         elif kind == "counter":
@@ -610,7 +629,7 @@ class EditorState(rx.State):
     @rx.var
     def loop_population(self) -> list[CandidateView]:
         # Present each candidate with fully-resolved style strings so the UI
-        # render fn only does .get() — no arithmetic/branching at compile time.
+        # render fn only does .get() - no arithmetic/branching at compile time.
         loop = self._loop_obj()
         best_id = loop.best_ever.id if loop.best_ever else ""
         return [present_candidate(c, is_best=(c.id == best_id)) for c in loop.population]
@@ -644,7 +663,7 @@ class EditorState(rx.State):
     @rx.var
     def loop_loss_svg(self) -> str:
         """Prebuilt inline-SVG sparkline string (best/mean/worst over generations).
-        All the Python math (len/enumerate/f-string) runs HERE on the real list —
+        All the Python math (len/enumerate/f-string) runs HERE on the real list -
         the render fn only drops the string into rx.html, so there is never a
         `if not history` over a Var at compile time."""
         history = self._loop_obj().history
@@ -1084,7 +1103,7 @@ class EditorState(rx.State):
         self._draft_fields = {}
 
     # ------------------------------------------------------------------
-    # Content (text-first) editing — double-tap a row to edit its text
+    # Content (text-first) editing - double-tap a row to edit its text
     # ------------------------------------------------------------------
     def edit_content_row(self, node_id: str) -> None:
         """Begin editing a text node from the Content surface (double-tap)."""
@@ -1121,11 +1140,11 @@ class EditorState(rx.State):
         self.chat_input = value
 
     # ------------------------------------------------------------------
-    # Editing (human doorway) — every edit is a typed event through the gate
+    # Editing (human doorway) - every edit is a typed event through the gate
     # ------------------------------------------------------------------
     def _propose(self, event: Event) -> Refusal | None:
         """Run the grammar gate. Returns None (accept) or a Refusal. Every refusal
-        is a failure that never reaches the ledger — count it, so the demo can say
+        is a failure that never reaches the ledger - count it, so the demo can say
         "failures billed: 0" (they were refused by name, unrepresentable as work)."""
         refusal = validate_event(self.doc, event)
         if refusal is not None:
@@ -1134,7 +1153,7 @@ class EditorState(rx.State):
 
     def set_field(self, field: str, value: str, node_id: str = "") -> None:
         """Inspector edit of a kind-specific content field (text, label, href,
-        src, ...). The field key is the prop name on the node's props union.
+        src, ...). The field key is the prop name on the node props union.
 
         node_id defaults to the selection; pass one explicitly (e.g. from the
         Content surface) to edit a node other than the current selection."""
@@ -1267,7 +1286,7 @@ class EditorState(rx.State):
         self.last_refusal = ""
 
     # ------------------------------------------------------------------
-    # Runtime: creations that run. A Pulse is a ledger event like any other —
+    # Runtime: creations that run. A Pulse is a ledger event like any other -
     # the canvas dispatches one when a running creation fires (counter++,
     # toggle, ...). The fold carries runtime state forward, so every projection
     # (inspector, history, code) reflects the live value. No hidden mutable cell.
@@ -1288,7 +1307,7 @@ class EditorState(rx.State):
         self.last_refusal = ""
 
     def reset_runtime(self, node_id: str) -> None:
-        """Zero out a node's runtime state (e.g. reset a counter)."""
+        """Zero out a node runtime state (e.g. reset a counter)."""
         event = Event(
             writer=Writer.Human,
             kind=Kind.Pulse,
@@ -1327,7 +1346,7 @@ class EditorState(rx.State):
 
     def new_project(self) -> None:
         """Start a blank project. Resets the ledger to a bare root container so
-        the golem (or the user) can scaffold a NEW app from a prompt — generation
+        the golem (or the user) can scaffold a NEW app from a prompt - generation
         feels like creation instead of editing the demo landing page.
 
         The folded doc is now empty except for root; the grammar gate still
@@ -1339,7 +1358,7 @@ class EditorState(rx.State):
         self.cursor = 0
         self.project_seed = "blank"
         self.inspector_tab = "properties"
-        self.toast = "New project — describe what you want to build"
+        self.toast = "New project - describe what you want to build"
 
     def load_demo(self) -> None:
         """Return to the seeded demo landing page genesis."""
@@ -1352,7 +1371,7 @@ class EditorState(rx.State):
         self.toast = "Loaded demo landing page"
 
     # ------------------------------------------------------------------
-    # Brownfield diffing — import existing code, show diffs, merge
+    # Brownfield diffing - import existing code, show diffs, merge
     # ------------------------------------------------------------------
     def open_import_modal(self) -> None:
         self.show_import_modal = True
@@ -1427,13 +1446,13 @@ class EditorState(rx.State):
             self.chat.append(ChatMsg(role="golem", text="I couldn't form a valid proposal from that."))
             self.golem_busy = False
             return
-        # Gate 2 — the grammar gate. Same gate human edits use. Refuse the whole
+        # Gate 2 - the grammar gate. Same gate human edits use. Refuse the whole
         # batch if any event fails; a refused proposal is never partially applied
         # and is never billable.
         accepted, refusal = gate_proposal(self.doc, proposal)
         if refusal:
             self.last_refusal = str(refusal)
-            self.chat.append(ChatMsg(role="golem", text=f"Proposal refused — {refusal}"))
+            self.chat.append(ChatMsg(role="golem", text=f"Proposal refused - {refusal}"))
             self.pending_proposal = []
         else:
             self.pending_proposal = [e.model_dump(mode="json") for e in accepted]
@@ -1468,7 +1487,7 @@ class EditorState(rx.State):
         """
         t = text.lower()
 
-        # UI verb mode & device frame switches — not document edits, handled here
+        # UI verb mode & device frame switches - not document edits, handled here
         if "logic" in t or "wire" in t:
             self.mode = "logic"
         elif "motion" in t:
@@ -1525,10 +1544,10 @@ def _coerce(value: str, current) -> object:
 def _extract_value(text: str) -> str:
     """Pull a quoted string or the text after 'to' from a prompt."""
     import re
-    m = re.search(r'"([^"]*)"', text)
+    m = re.search('"([^"]*)"', text)
     if m:
         return m.group(1)
-    m = re.search(r"to ['\"]?([^'\"]+)['\"]?", text)
+    m = re.search("to ['\"]?([^'\"]+)['\"]?", text)
     if m:
         return m.group(1).strip()
     return ""
@@ -1543,7 +1562,7 @@ def _parse_brownfield_code(code: str, current_doc: Document) -> list[Event]:
     
     Note: the fold engine derives child node id from the `child` field (the
     kind name), so the first node of each kind owns that id and subsequent
-    Set events target it. This is v0 — enough to showcase brownfield diffing.
+    Set events target it. This is v0 - enough to showcase brownfield diffing.
     """
     import re
     
@@ -1676,7 +1695,7 @@ def _describe_event(e: Event) -> str:
 
 
 def _node_text(n: Node) -> str:
-    """The editable text held by a node — empty for non-text-bearing kinds."""
+    """The editable text held by a node - empty for non-text-bearing kinds."""
     p = n.props
     if n.kind.value == "text":
         return p.text
@@ -1694,7 +1713,7 @@ def _node_text(n: Node) -> str:
 
 
 def _text_field_for(n: Node) -> str | None:
-    """The prop field name that holds a node's editable text (or None)."""
+    """The prop field name that holds a node editable text (or None)."""
     if n.kind.value == "text":
         return "text"
     if n.kind.value == "button":

@@ -303,3 +303,150 @@ class TestGolemSeam(unittest.TestCase):
             g._provider = None
             if saved:
                 os.environ["ANTHROPIC_API_KEY"] = saved
+
+
+class TestNotionBlockTypes(unittest.TestCase):
+    """The Notion-style block types are engine extensions — they fold,
+    validate, and project exactly like the original kinds."""
+
+    def setUp(self):
+        self.doc = blank_seed()
+
+    def test_heading_folds_with_level(self):
+        events = [
+            Event(kind=Kind.Add, payload=Payload(node="root", child="heading", name="H1")),
+            Event(kind=Kind.Set, payload=Payload(node="heading", fields={"text": "Hello", "level": 1})),
+        ]
+        doc = fold_from(self.doc, events)
+        self.assertIn("heading", doc.nodes)
+        self.assertEqual(doc.nodes["heading"].props.text, "Hello")
+        self.assertEqual(doc.nodes["heading"].props.level, 1)
+
+    def test_todo_folds_with_checked(self):
+        events = [
+            Event(kind=Kind.Add, payload=Payload(node="root", child="todo", name="Task")),
+            Event(kind=Kind.Set, payload=Payload(node="todo", fields={"text": "Done", "checked": True})),
+        ]
+        doc = fold_from(self.doc, events)
+        self.assertTrue(doc.nodes["todo"].props.checked)
+
+    def test_toggle_gate_requires_title_field(self):
+        """Toggle rejects unknown fields but accepts title."""
+        events = [
+            Event(kind=Kind.Add, payload=Payload(node="root", child="toggle", name="T")),
+        ]
+        doc = fold_from(self.doc, events)
+        # valid: title is a real field
+        good = Event(kind=Kind.Set, payload=Payload(node="toggle", fields={"title": "Section"}))
+        self.assertIsNone(validate_event(doc, good))
+        # invalid: body is not a toggle field
+        bad = Event(kind=Kind.Set, payload=Payload(node="toggle", fields={"body": "x"}))
+        r = validate_event(doc, bad)
+        self.assertIsNotNone(r)
+        self.assertEqual(r.rule, "unknown_field")
+
+    def test_code_folds_with_language(self):
+        events = [
+            Event(kind=Kind.Add, payload=Payload(node="root", child="code", name="Code")),
+            Event(kind=Kind.Set, payload=Payload(node="code", fields={"text": "print(1)", "language": "python"})),
+        ]
+        doc = fold_from(self.doc, events)
+        self.assertEqual(doc.nodes["code"].props.language, "python")
+
+    def test_quote_callout_bullet_numbered_round_trip(self):
+        """All new text-bearing kinds accept Set through the gate and fold."""
+        kinds_fields = [
+            ("quote", {"text": "Be the change"}),
+            ("callout", {"text": "Note this", "emoji": "⚠️"}),
+            ("bullet_list", {"text": "First item"}),
+            ("numbered_list", {"text": "Step one", "number": 1}),
+        ]
+        nodes = {}
+        events = []
+        for kind, fields in kinds_fields:
+            nid = kind  # kind name = node id (fold uses child name as id)
+            events.append(Event(kind=Kind.Add, payload=Payload(node="root", child=kind)))
+            events.append(Event(kind=Kind.Set, payload=Payload(node=nid, fields=fields)))
+            nodes[nid] = fields
+        doc = fold_from(self.doc, events)
+        for nid, fields in nodes.items():
+            for k, v in fields.items():
+                self.assertEqual(getattr(doc.nodes[nid].props, k), v)
+
+    def test_gate_refuses_unknown_new_kind(self):
+        """The closed set still refuses a made-up kind even after extensions."""
+        bad = Event(kind=Kind.Add, payload=Payload(node="root", child="teleporter"))
+        r = validate_event(self.doc, bad)
+        self.assertIsNotNone(r)
+        self.assertEqual(r.rule, "unknown_kind")
+
+    def test_page_block_folds(self):
+        events = [
+            Event(kind=Kind.Add, payload=Payload(node="root", child="page", name="Subpage")),
+            Event(kind=Kind.Set, payload=Payload(node="page", fields={"title": "My Page", "icon": "📝"})),
+        ]
+        doc = fold_from(self.doc, events)
+        self.assertEqual(doc.nodes["page"].props.title, "My Page")
+        self.assertEqual(doc.nodes["page"].props.icon, "📝")
+
+    def test_mixed_kind_document_integrity(self):
+        """A document with many block kinds passes validate_document."""
+        events = [
+            Event(kind=Kind.Add, payload=Payload(node="root", child="heading")),
+            Event(kind=Kind.Add, payload=Payload(node="root", child="todo")),
+            Event(kind=Kind.Add, payload=Payload(node="root", child="code")),
+            Event(kind=Kind.Add, payload=Payload(node="root", child="page")),
+        ]
+        doc = fold_from(self.doc, events)
+        self.assertEqual(validate_document(doc), [])
+
+
+class TestNotionState(unittest.TestCase):
+    """The Notion editor state wires the engine to a block-editing UX."""
+
+    def test_add_block_appends_to_log(self):
+        from valoric_reflex.notion.state import NotionState
+
+        state = NotionState()
+        state.add_block(kind="heading", level=2)
+        self.assertEqual(len(state._log), 2)  # Add + Set(level)
+        doc = state.doc
+        # the heading node exists
+        headings = [n for n in doc.nodes.values() if n.kind.value == "heading"]
+        self.assertEqual(len(headings), 1)
+        self.assertEqual(headings[0].props.level, 2)
+
+    def test_toggle_todo_via_commit(self):
+        from valoric_reflex.notion.state import NotionState
+
+        state = NotionState()
+        state.add_block(kind="todo")
+        # find the todo node
+        todo_node = next(n for n in state.doc.nodes.values() if n.kind.value == "todo")
+        self.assertFalse(todo_node.props.checked)
+        # toggle it
+        state._commit_field(todo_node.id, "checked", "true")
+        self.assertTrue(state.doc.nodes[todo_node.id].props.checked)
+
+    def test_blocks_produces_flat_rows(self):
+        from valoric_reflex.notion.state import NotionState
+
+        state = NotionState()
+        state.add_block(kind="heading", level=1)
+        state.add_block(kind="todo")
+        state.add_block(kind="text")
+        rows = state.blocks
+        self.assertEqual(len(rows), 3)
+        kinds = [r.get("kind") for r in rows]
+        self.assertEqual(kinds, ["heading", "todo", "text"])
+
+    def test_remove_block_clears_selection(self):
+        from valoric_reflex.notion.state import NotionState
+
+        state = NotionState()
+        state.add_block(kind="text")
+        node = next(n for n in state.doc.nodes.values() if n.kind.value == "text")
+        state.selected = node.id
+        state.remove_block(node.id)
+        self.assertNotIn(node.id, state.doc.nodes)
+        self.assertEqual(state.selected, "")

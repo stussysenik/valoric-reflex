@@ -12,12 +12,16 @@ from typing import Any
 from .events import Event, Kind
 from .grammar import _NODE_FIELDS
 from .model import (
+    BulletListProps,
     ButtonProps,
+    CalloutProps,
     CardProps,
+    CodeProps,
     ContainerProps,
     CounterProps,
     DividerProps,
     Document,
+    HeadingProps,
     HeroProps,
     ImageProps,
     LinkProps,
@@ -26,9 +30,14 @@ from .model import (
     NodeId,
     NodeKind,
     NodeProps,
+    NumberedListProps,
+    PageProps,
+    QuoteProps,
     SectionProps,
     SpacerProps,
     TextProps,
+    TodoProps,
+    ToggleProps,
 )
 
 # Factory: default props payload per kind.
@@ -45,6 +54,15 @@ _KIND_FACTORY: dict[NodeKind, type[NodeProps]] = {
     NodeKind.divider: DividerProps,
     NodeKind.spacer: SpacerProps,
     NodeKind.counter: CounterProps,
+    NodeKind.heading: HeadingProps,
+    NodeKind.todo: TodoProps,
+    NodeKind.bullet_list: BulletListProps,
+    NodeKind.numbered_list: NumberedListProps,
+    NodeKind.toggle: ToggleProps,
+    NodeKind.quote: QuoteProps,
+    NodeKind.callout: CalloutProps,
+    NodeKind.code: CodeProps,
+    NodeKind.page: PageProps,
 }
 
 

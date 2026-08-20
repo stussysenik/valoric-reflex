@@ -1,4 +1,4 @@
-r"""Workbench UI — Complete Ivan Zhao Notion-Grade GUI Suite + 65-Functionality Cmd+K Command Palette + Interactive Bézier Curve GUI + Flutter Output Target.
+r"""Workbench UI - Complete Ivan Zhao Notion-Grade GUI Suite + 65-Functionality Cmd+K Command Palette + Interactive Bézier Curve GUI + Flutter Output Target.
 
 Features:
 - Full Interactive Bézier Curve GUI Canvas with cubic-bezier and Flutter Cubic(x1, y1, x2, y2) outputs.
@@ -27,7 +27,7 @@ from valoric_reflex.state import (
 )
 
 # ----------------------------------------------------------------------
-# Light Theme Design Tokens — canonical ds/tokens.json (Face Law).
+# Light Theme Design Tokens - canonical ds/tokens.json (Face Law).
 # Neutral ink/paper ramp ONLY: tinted neutrals read as a template, so the
 # chrome is achromatic and the artboard is the only colour on screen. The
 # four crayons (grammar/golem/alive/refusal) mark state and live nowhere else.
@@ -100,9 +100,9 @@ BUTTON_ACCENT = {
 # 65-Functionality Cmd + K Command Palette Overlay
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-# Top Toolbar — monochrome, Apple-grade. Three modes switch the center
+# Top Toolbar - monochrome, Apple-grade. Three modes switch the center
 # canvas; the bottom bar is always the prompt+diff surface. No Cmd+K, no
-# DS pills jammed in here — the DS target lives in the inspector."""
+# DS pills jammed in here - the DS target lives in the inspector."""
 # ----------------------------------------------------------------------
 def _mode_btn(label: str, icon: str, value: str) -> rx.Component:
     active = EditorState.mode == value
@@ -128,7 +128,7 @@ def toolbar() -> rx.Component:
             align_items="center",
         ),
         rx.spacer(),
-        # Three-mode switcher (the nav spine) — segmented, monochrome
+        # Three-mode switcher (the nav spine) - segmented, monochrome
         rx.hstack(
             _mode_btn("Design", "paintbrush", "design"),
             _mode_btn("Document", "folder_tree", "document"),
@@ -140,14 +140,14 @@ def toolbar() -> rx.Component:
             border=f"1px solid {BORDER}",
         ),
         rx.spacer(),
-        # New project — blank canvas the golem scaffolds into
+        # New project - blank canvas the golem scaffolds into
         rx.button(
             rx.icon(tag="file_plus_2", size=14),
             "New",
             style=BUTTON_SMALL,
             on_click=EditorState.new_project,
         ),
-        # Import existing code — brownfield diffing
+        # Import existing code - brownfield diffing
         rx.button(
             rx.icon(tag="file_code_2", size=14),
             "Import",
@@ -229,7 +229,7 @@ def _addable_button(item: tuple[str, str]) -> rx.Component:
 
 
 def _content_row(row: ContentRow) -> rx.Component:
-    """One editable text line. Double-tap to edit — the edit writes back as a
+    """One editable text line. Double-tap to edit - the edit writes back as a
     typed Set event through the grammar gate (text is first-class)."""
     is_selected = EditorState.selected == row.id
     return rx.cond(
@@ -344,9 +344,9 @@ def layers_panel() -> rx.Component:
 # ----------------------------------------------------------------------
 def _prop_editor(row: PropRow) -> rx.Component:
     # ``row`` is a Var-wrapped PropRow (rx.foreach passes a Var), so this fn
-    # must use rx.cond + .get() only — never Python ``if`` on a field. Three
+    # must use rx.cond + .get() only - never Python ``if`` on a field. Three
     # cases: section header (section set), editable field (field set), read-only
-    # (neither — e.g. Type). Dispatcher is chosen per-branch via a closed on_change.
+    # (neither - e.g. Type). Dispatcher is chosen per-branch via a closed on_change.
     return rx.cond(
         row.section != "",
         # --- section header: a labeled divider spanning the column ---
@@ -573,7 +573,7 @@ def inspector_panel() -> rx.Component:
 
 
 # ----------------------------------------------------------------------
-# Desktop Canvas & Rulers (Point Verb — Design Surface)
+# Desktop Canvas & Rulers (Point Verb - Design Surface)
 # ----------------------------------------------------------------------
 def top_ruler() -> rx.Component:
     labels = ["0", "80", "160", "240", "320", "400", "480", "560", "640"]
@@ -642,7 +642,7 @@ def canvas_selection_box() -> rx.Component:
         rx.box(style={**handle_style, "bottom": "-4px", "left": "calc(50% - 4px)"}),
         rx.box(style={**handle_style, "bottom": "-4px", "left": "-4px"}),
         rx.box(style={**handle_style, "top": "calc(50% - 4px)", "left": "-4px"}),
-        # LIVE running projection of the document — creations dispatch Pulse events
+        # LIVE running projection of the document - creations dispatch Pulse events
         # back through the ledger (the 'mushroom' moment). Toggle to HTML below.
         rx.box(
             rx.cond(
@@ -671,7 +671,7 @@ def canvas_selection_box() -> rx.Component:
 
 
 def _device_screen() -> rx.Component:
-    """The document rendered inside a device's screen — white surface, scrollable."""
+    """The document rendered inside a device's screen - white surface, scrollable."""
     return rx.box(
         rx.cond(
             EditorState.runtime_toggle,
@@ -771,10 +771,10 @@ def _device_frame() -> rx.Component:
 def _live_counter(row: LiveRow) -> rx.Component:
     """A running counter rendered as a live creation. Clicking +/- dispatches a
     Pulse event through the ledger; the count is a fold product, reflected in
-    every projection. This is the 'mushroom' moment — the creation runs.
+    every projection. This is the 'mushroom' moment - the creation runs.
 
     We read ``count`` straight off the precomputed row dict (a plain value the
-    state folded from the ledger) and do Var arithmetic on it — NEVER call
+    state folded from the ledger) and do Var arithmetic on it - NEVER call
     ``EditorState.rt`` here, because a state *method* in render context is an
     EventSpec and does not support ``-``/``+``."""
     node_id = row.get("id", "")
@@ -815,14 +815,14 @@ def _live_canvas() -> rx.Component:
     """The live, running projection of the document (replaces static HTML).
 
     `doc` is reactive state, so we never snapshot it into Python. The state
-    precomputes ``live_rows`` — one flat list of plain-value dicts in render
-    order — and we ``rx.foreach`` it, ``rx.cond`` on ``kind``. All reactive,
+    precomputes ``live_rows`` - one flat list of plain-value dicts in render
+    order - and we ``rx.foreach`` it, ``rx.cond`` on ``kind``. All reactive,
     no Python ``if`` over a Var. Running creations (the counter) re-read their
     count on every fold, so the live canvas is a projection of one document.
 
     Each row is wrapped in a selectable box: tapping an element on the canvas
     selects it (accent left-border + surface-2 fill), which populates the
-    inspector — this is the "composing" interaction FlutterFlow gives you."""
+    inspector - this is the "composing" interaction FlutterFlow gives you."""
     return rx.flex(
         rx.foreach(EditorState.live_rows, _selectable_row),
         direction="column",
@@ -845,7 +845,7 @@ def _selectable_row(row: LiveRow) -> rx.Component:
     # The node's own layout/style, precomputed in state as per-prop scalar
     # strings ("" = unset). Applied here so an inspector edit (width/height/
     # opacity/radius/background/elevation/visibility) re-renders the canvas
-    # live. Each is a row.get() Var — Reflex allows Vars as individual style
+    # live. Each is a row.get() Var - Reflex allows Vars as individual style
     # values. Selection chrome (border_left/background_color) is layered on top
     # so the accent left-border + surface-2 fill always win when selected.
     return rx.box(
@@ -871,7 +871,7 @@ def _live_row(row: LiveRow) -> rx.Component:
     """Render one precomputed live-row. ``rx.cond`` on ``kind`` picks the visual.
 
     ``row`` is a dict of PLAIN values (built in state._live_row_for), so this
-    function only does .get() + rx.cond — no Python ``if``/arithmetic/``or`` on
+    function only does .get() + rx.cond - no Python ``if``/arithmetic/``or`` on
     reactive values at compile time."""
     indent = row.get("indent", "0px")
     kind = row.get("kind", "")
@@ -1016,7 +1016,7 @@ def canvas_panel() -> rx.Component:
 
 
 # ----------------------------------------------------------------------
-# Document Surface (structural "back door" — IR tree, files, layers)
+# Document Surface (structural "back door" - IR tree, files, layers)
 # ----------------------------------------------------------------------
 def document_panel() -> rx.Component:
     return rx.vstack(
@@ -1068,7 +1068,7 @@ def document_panel() -> rx.Component:
 
 
 # ----------------------------------------------------------------------
-# Content Surface (text-first — double-tap any text to edit it here)
+# Content Surface (text-first - double-tap any text to edit it here)
 # ----------------------------------------------------------------------
 def content_panel() -> rx.Component:
     return rx.vstack(
@@ -1103,7 +1103,7 @@ def content_panel() -> rx.Component:
 
 
 # ----------------------------------------------------------------------
-# Logic Surface (Wire Verb — Alan Turing Machine & Category Theory Graph)
+# Logic Surface (Wire Verb - Alan Turing Machine & Category Theory Graph)
 # ----------------------------------------------------------------------
 def _turing_cell(idx: int, symbol: str) -> rx.Component:
     is_head = EditorState.turing_head == idx
@@ -1432,7 +1432,7 @@ def history_panel() -> rx.Component:
                 rx.cond(
                     EditorState.event_count > 0,
                     rx.foreach(EditorState.history_rows, _history_row),
-                    rx.text("No events yet — make an edit.", size="1", color=TEXT_FAINT, padding="16px"),
+                    rx.text("No events yet - make an edit.", size="1", color=TEXT_FAINT, padding="16px"),
                 ),
                 align_items="start",
                 width="100%",
@@ -1575,22 +1575,22 @@ def agent_panel() -> rx.Component:
 
 
 # ----------------------------------------------------------------------
-# Generative Loop surface — autoresearch / dogfooding engine
+# Generative Loop surface - autoresearch / dogfooding engine
 #
 # Stacked full-viewport scroll-snap views, each with a sticky header. The
 # "SDF from day one" directive: every candidate renders as a soft-field
-# geometric node — size, glow, and hue are continuous functions of its score
+# geometric node - size, glow, and hue are continuous functions of its score
 # (a signed-distance-field aesthetic: soft edges, no hard clipping, the node
 # is a field, not a box). Every click yields an instant visual response
 # (press-scale, glow pulse, live loss readout) before the state settles.
 # Minimalist creation tools: one goal input, three buttons, one slider.
 # Layout-constraint rules: nodes pack to a fluid grid; nothing scrolls within
-# a view — you scroll to SWITCH views.
+# a view - you scroll to SWITCH views.
 # ----------------------------------------------------------------------
 def _sdf_node(c: dict, idx: int) -> rx.Component:
     """One candidate as a soft-field geometric token. Presentation fields
     (color/size/glow) are precomputed in state.loop_population, so this render
-    fn only does .get() — no reactive-value branching at compile time."""
+    fn only does .get() - no reactive-value branching at compile time."""
     return rx.box(
         rx.text(
             c.get("text", "?"),
@@ -1762,7 +1762,7 @@ def loop_panel() -> rx.Component:
                     rx.text("seeded · deterministic", size="1", color=TEXT_FAINT),
                     width="100%",
                 ),
-                # Constraint tuners (minimalist — the three that matter)
+                # Constraint tuners (minimalist - the three that matter)
                 rx.vstack(
                     rx.hstack(
                         rx.text(f"population {EditorState.loop_pop_size}", size="1", color=TEXT_DIM),
@@ -1810,7 +1810,7 @@ def loop_panel() -> rx.Component:
         ),
         # ---- View 3: Best Spotlight ----
         rx.vstack(
-            _snap_header("Best Question", "the fittest candidate — the loop's current answer"),
+            _snap_header("Best Question", "the fittest candidate - the loop's current answer"),
             rx.vstack(
                 rx.cond(
                     EditorState.loop_best,
@@ -1893,7 +1893,7 @@ def loop_panel() -> rx.Component:
         ),
         # ---- View 5: Lineage ----
         rx.vstack(
-            _snap_header("Lineage", "how the population breeds — mutation & crossover"),
+            _snap_header("Lineage", "how the population breeds - mutation & crossover"),
             rx.vstack(
                 rx.foreach(
                     EditorState.loop_population,
@@ -1935,11 +1935,11 @@ def _wound_incumbent() -> rx.Component:
         ("const page = await generate()", False),
         ("page.apply(theme)", False),
         ("  ✗ TypeError: theme.layout is undefined", True),
-        ("  ✗ 3 retries billed — $0.42", True),
+        ("  ✗ 3 retries billed - $0.42", True),
         ("const hero = page.section('hero')", False),
         ("hero.text = title", False),
         ("  ✗ Render crash (overflow)", True),
-        ("  ✗ re-render billed — $0.18", True),
+        ("  ✗ re-render billed - $0.18", True),
     ]
     lines = [
         rx.text(
@@ -2008,7 +2008,7 @@ def _wound_incumbent() -> rx.Component:
 
 
 def _wound_valoric() -> rx.Component:
-    """The 'after' side: Valoric. Failures are refused by name at the grammar gate —
+    """The 'after' side: Valoric. Failures are refused by name at the grammar gate -
     they never reach the ledger, so they are never billable. Green, still."""
     return rx.vstack(
         rx.hstack(
@@ -2022,7 +2022,7 @@ def _wound_valoric() -> rx.Component:
             rx.vstack(
                 rx.text("grammar(IR) → fold(ledger) → projection", size="1", color=TEXT, font_family="monospace"),
                 rx.text("event Add(node='root', child='n_hero')  ✓ accepted", size="1", color=ACCENT, font_family="monospace"),
-                rx.text("event Set(node='n_hero', title=1024)       — refused (type)", size="1", color=TEXT_FAINT, font_family="monospace"),
+                rx.text("event Set(node='n_hero', title=1024)       - refused (type)", size="1", color=TEXT_FAINT, font_family="monospace"),
                 rx.text("event Pulse(node='n_counter', count=1)     ✓ accepted", size="1", color=ACCENT, font_family="monospace"),
                 spacing="1",
                 align_items="flex_start",
@@ -2058,7 +2058,7 @@ def _wound_valoric() -> rx.Component:
                 rx.text("$0.00", size="3", color=ACCENT, font_weight="800"),
                 width="100%",
             ),
-            rx.text("refused by name — never entered the ledger", size="1", color=TEXT_FAINT),
+            rx.text("refused by name - never entered the ledger", size="1", color=TEXT_FAINT),
             spacing="1",
             padding="8px",
             border_radius="6px",
@@ -2081,7 +2081,7 @@ def _wound_valoric() -> rx.Component:
 def wound_panel() -> rx.Component:
     """The wound split-screen: incumbent (red, breaking, bills for every failure) on
     the left, Valoric (green, failures refused-by-name so billed: 0) on the right.
-    This is the investable thesis — you cannot be billed for a failure, because a
+    This is the investable thesis - you cannot be billed for a failure, because a
     failure is unrepresentable as work. The meter is the product."""
     return rx.hstack(
         rx.box(
@@ -2106,7 +2106,7 @@ def wound_panel() -> rx.Component:
 def _loss_svg(svg: str) -> rx.Component:
     """Drop the prebuilt loss-curve SVG string into the page. The string is a
     computed state var (all the math runs there on the real GenStats list), so
-    this is just rx.html — no Python branching over a Var at compile time."""
+    this is just rx.html - no Python branching over a Var at compile time."""
     return rx.html(svg)
 
 
@@ -2141,7 +2141,7 @@ def _history_chip(row: EventRow) -> rx.Component:
 
 
 def bottom_rail() -> rx.Component:
-    """The builder's bottom surface — the AI chat panel.
+    """The builder's bottom surface - the AI chat panel.
 
     The chat panel is the primary action surface. The user types a prompt,
     the golem proposes typed edits through the grammar gate, and the user
@@ -2370,7 +2370,7 @@ def workbench() -> rx.Component:
 
 
 # ----------------------------------------------------------------------
-# Import Modal — Brownfield Diffing
+# Import Modal - Brownfield Diffing
 # ----------------------------------------------------------------------
 IMPORT_MODAL_STYLE = {
     "background_color": SURFACE,

@@ -206,6 +206,63 @@ class CounterProps(BaseModel):
     label: str = "Count"
 
 
+# ---------------------------------------------------------------------------
+# Notion-style block types — the proving-ground IR extensions.
+# ---------------------------------------------------------------------------
+
+
+class HeadingProps(BaseModel):
+    kind: Literal["heading"] = "heading"
+    text: str = "Heading"
+    level: int = 1  # 1, 2, 3
+
+
+class TodoProps(BaseModel):
+    kind: Literal["todo"] = "todo"
+    text: str = "To-do"
+    checked: bool = False
+
+
+class BulletListProps(BaseModel):
+    kind: Literal["bullet_list"] = "bullet_list"
+    text: str = "List item"
+
+
+class NumberedListProps(BaseModel):
+    kind: Literal["numbered_list"] = "numbered_list"
+    text: str = "List item"
+    number: int = 1
+
+
+class ToggleProps(BaseModel):
+    kind: Literal["toggle"] = "toggle"
+    title: str = "Toggle"
+
+
+class QuoteProps(BaseModel):
+    kind: Literal["quote"] = "quote"
+    text: str = "Quote"
+
+
+class CalloutProps(BaseModel):
+    kind: Literal["callout"] = "callout"
+    text: str = "Callout"
+    emoji: str = "💡"
+    bg: str = ""  # palette token or "" for default
+
+
+class CodeProps(BaseModel):
+    kind: Literal["code"] = "code"
+    text: str = "code"
+    language: str = "python"
+
+
+class PageProps(BaseModel):
+    kind: Literal["page"] = "page"
+    title: str = "Untitled"
+    icon: str = "📄"
+
+
 # Discriminated union: the `kind` field selects the payload.
 NodeProps = Annotated[
     Union[
@@ -221,6 +278,15 @@ NodeProps = Annotated[
         DividerProps,
         SpacerProps,
         CounterProps,
+        HeadingProps,
+        TodoProps,
+        BulletListProps,
+        NumberedListProps,
+        ToggleProps,
+        QuoteProps,
+        CalloutProps,
+        CodeProps,
+        PageProps,
     ],
     Field(discriminator="kind"),
 ]
@@ -239,6 +305,15 @@ class NodeKind(str, Enum):
     divider = "divider"
     spacer = "spacer"
     counter = "counter"
+    heading = "heading"
+    todo = "todo"
+    bullet_list = "bullet_list"
+    numbered_list = "numbered_list"
+    toggle = "toggle"
+    quote = "quote"
+    callout = "callout"
+    code = "code"
+    page = "page"
 
 
 class Node(BaseModel):

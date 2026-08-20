@@ -13,21 +13,30 @@ from __future__ import annotations
 from html import escape
 
 from .model import (
+    BulletListProps,
     ButtonProps,
+    CalloutProps,
     CardProps,
+    CodeProps,
     ContainerProps,
     DividerProps,
     Document,
+    HeadingProps,
     HeroProps,
     ImageProps,
     LinkProps,
     NavProps,
     Node,
+    NumberedListProps,
+    PageProps,
     Palette,
+    QuoteProps,
     Radius,
     SectionProps,
     SpacerProps,
     TextProps,
+    TodoProps,
+    ToggleProps,
     TypeScale,
     TYPE_PX,
 )
@@ -145,6 +154,42 @@ def _node_style(n: Node, *, dark: bool = False) -> str:
         parts.append("border:none")
     elif isinstance(p, SpacerProps):
         parts.append(f"height:{_sp(p.height)}")
+    elif isinstance(p, HeadingProps):
+        sizes = {1: 32, 2: 24, 3: 18}
+        parts.append(f"font-size:{_sp(sizes.get(p.level, 24))}")
+        parts.append("font-weight:700")
+        parts.append(f"color:{_c(Palette.text, dark=dark)}")
+        parts.append("margin:0")
+    elif isinstance(p, (TodoProps, BulletListProps, NumberedListProps)):
+        parts.append(f"color:{_c(Palette.text, dark=dark)}")
+        parts.append("margin:0")
+    elif isinstance(p, ToggleProps):
+        parts.append(f"color:{_c(Palette.text, dark=dark)}")
+        parts.append("font-weight:600")
+    elif isinstance(p, QuoteProps):
+        parts.append(f"color:{_c(Palette.text_dim, dark=dark)}")
+        parts.append(f"border-left:3px solid {_c(Palette.border, dark=dark)}")
+        parts.append("padding-left:12px")
+        parts.append("font-style:italic")
+        parts.append("margin:0")
+    elif isinstance(p, CalloutProps):
+        parts.append(f"background:{_c(Palette.surface_2, dark=dark)}")
+        parts.append(f"border-radius:{_radius(Radius.card)}")
+        parts.append(f"padding:{_sp(12)}")
+        parts.append(f"color:{_c(Palette.text, dark=dark)}")
+    elif isinstance(p, CodeProps):
+        parts.append(f"font-family:monospace")
+        parts.append(f"background:{_c(Palette.surface_2, dark=dark)}")
+        parts.append(f"border-radius:{_radius(Radius.card)}")
+        parts.append(f"padding:{_sp(12)}")
+        parts.append(f"color:{_c(Palette.text, dark=dark)}")
+        parts.append("white-space:pre-wrap")
+    elif isinstance(p, PageProps):
+        parts.append(f"color:{_c(Palette.accent, dark=dark)}")
+        parts.append("font-weight:500")
+        parts.append(f"background:{_c(Palette.surface, dark=dark)}")
+        parts.append(f"border-radius:{_radius(Radius.control)}")
+        parts.append(f"padding:{_sp(4)} {_sp(8)}")
     return ";".join(parts)
 
 
@@ -194,6 +239,41 @@ def _render_node(n: Node, doc: Document, *, dark: bool = False) -> str:
 
     if isinstance(p, SpacerProps):
         return f"<div{style_attr}></div>"
+
+    if isinstance(p, HeadingProps):
+        tags = {1: "h1", 2: "h2", 3: "h3"}
+        tag = tags.get(p.level, "h2")
+        return f"<{tag}{style_attr}>{escape(p.text)}</{tag}>"
+
+    if isinstance(p, TodoProps):
+        checked = "checked" if p.checked else ""
+        return f'<div{style_attr}><input type="checkbox" {checked}/> {escape(p.text)}</div>'
+
+    if isinstance(p, BulletListProps):
+        return f'<div{style_attr}><span style="margin-right:8px">•</span>{escape(p.text)}</div>'
+
+    if isinstance(p, NumberedListProps):
+        return f'<div{style_attr}><span style="margin-right:8px">{p.number}.</span>{escape(p.text)}</div>'
+
+    if isinstance(p, ToggleProps):
+        inner = "".join(
+            _render_node(doc.nodes[cid], doc, dark=dark)
+            for cid in n.children
+            if cid in doc.nodes
+        )
+        return f'<details{style_attr}><summary>{escape(p.title)}</summary>{inner}</details>'
+
+    if isinstance(p, QuoteProps):
+        return f"<blockquote{style_attr}>{escape(p.text)}</blockquote>"
+
+    if isinstance(p, CalloutProps):
+        return f'<div{style_attr}><span style="margin-right:8px">{escape(p.emoji)}</span>{escape(p.text)}</div>'
+
+    if isinstance(p, CodeProps):
+        return f'<pre{style_attr}><code>{escape(p.text)}</code></pre>'
+
+    if isinstance(p, PageProps):
+        return f'<div{style_attr}><span style="margin-right:6px">{escape(p.icon)}</span>{escape(p.title)}</div>'
 
     # Container-ish: recurse into children
     if isinstance(p, (ContainerProps, SectionProps, CardProps)):
