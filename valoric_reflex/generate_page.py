@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from valoric_reflex.generative.gen_state import GenerativeState
 from valoric_reflex.generative.renderers import render_block
 from valoric_reflex.generative.export import layout_to_html
+from valoric_reflex.generative.spatial import CONSTRAINTS
 
 # ----------------------------------------------------------------------
 # Design tokens
@@ -169,6 +170,102 @@ def _render_block_item(block) -> rx.Component:
     return render_block(block)
 
 
+def _spatial_block(p: dict) -> rx.Component:
+    """One absolutely-positioned block on the valoric canvas."""
+    return rx.box(
+        rx.text(p["label"]),
+        position="absolute",
+        left=p["left"],
+        top=p["top"],
+        width=p["width"],
+        height=p["height"],
+        bg=f"hsl({p['hue']} 65% 58%)",
+        border_radius="8px",
+        box_shadow="0 2px 14px rgba(0,0,0,.22)",
+        padding="10px",
+        color=SURFACE,
+        font_size="0.8rem",
+        font_weight="600",
+        display="flex",
+        align_items="flex-end",
+        justify_content="flex-end",
+        overflow="hidden",
+        border="1px solid rgba(255,255,255,.25)",
+    )
+
+
+def _weight_slider(key: str) -> rx.Component:
+    return rx.vstack(
+        rx.hstack(
+            rx.text(key, size="1", text_transform="capitalize", color=TEXT),
+            rx.spacer(),
+            rx.text(GenerativeState.spatial_weights[key], size="1", color=TEXT_FAINT),
+            width="100%",
+        ),
+        rx.slider(
+            default_value=1.0,
+            min=0.0,
+            max=3.0,
+            step=0.1,
+            on_change=lambda v: GenerativeState.set_spatial_weight(key, v),
+            width="100%",
+        ),
+        rx.text(
+            GenerativeState.spatial_breakdown[key],
+            size="1", color=ACCENT,
+        ),
+        width="100%", spacing="1", align_items="stretch",
+    )
+
+
+def _canvas() -> rx.Component:
+    """Valoric canvas: constraint-driven spatial composition of the blocks."""
+    return rx.hstack(
+        # canvas
+        rx.box(
+            rx.foreach(GenerativeState.spatial_placements, _spatial_block),
+            position="relative",
+            width="100%",
+            max_width="720px",
+            aspect_ratio="1000 / 700",
+            bg="#10131a",
+            border=f"1px solid {BORDER}",
+            border_radius="12px",
+            overflow="hidden",
+        ),
+        # taste controls
+        rx.vstack(
+            rx.text("Taste", size="2", font_weight="600", color=TEXT),
+            rx.text("Constraint weights", size="1", color=TEXT_FAINT),
+            rx.divider(),
+            rx.hstack(
+                rx.text(GenerativeState.spatial_score, size="4",
+                        font_weight="700", color=ACCENT),
+                rx.text("valoric", size="1", color=TEXT_FAINT, align_self="flex_end"),
+                spacing="2", align_items="baseline",
+            ),
+            rx.divider(),
+            rx.vstack(
+                *[_weight_slider(k) for k in CONSTRAINTS],
+                width="100%", spacing="3",
+            ),
+            rx.divider(),
+            rx.select(
+                ["best", "treemap", "grid", "golden", "radial"],
+                value=GenerativeState.spatial_strategy,
+                on_change=GenerativeState.set_spatial_strategy,
+                size="2", width="100%",
+            ),
+            rx.button("Reseed", on_click=GenerativeState.reseed_spatial,
+                      size="2", width="100%"),
+            width="240px", padding="16px", spacing="3", align_items="stretch",
+            border_left=f"1px solid {BORDER}",
+        ),
+        spacing="4", align_items="start", justify_content="center",
+        width="100%", padding="24px",
+    )
+
+
 def _preview() -> rx.Component:
     """Live preview of the generated layout with download button."""
     return rx.cond(
@@ -176,6 +273,19 @@ def _preview() -> rx.Component:
         rx.vstack(
             rx.hstack(
                 rx.text("Generated Layout", size="2", font_weight="600", color=TEXT),
+                rx.hstack(
+                    rx.button("Stack", size="1",
+                              bg=rx.cond(GenerativeState.layout_mode == "stack", ACCENT, SURFACE),
+                              color=rx.cond(GenerativeState.layout_mode == "stack", SURFACE, TEXT_DIM),
+                              border=f"1px solid {BORDER}",
+                              on_click=GenerativeState.set_mode("stack")),
+                    rx.button("Canvas", size="1",
+                              bg=rx.cond(GenerativeState.layout_mode == "canvas", ACCENT, SURFACE),
+                              color=rx.cond(GenerativeState.layout_mode == "canvas", SURFACE, TEXT_DIM),
+                              border=f"1px solid {BORDER}",
+                              on_click=GenerativeState.set_mode("canvas")),
+                    spacing="1",
+                ),
                 rx.spacer(),
                 rx.cond(
                     GenerativeState.generation_status != "",
@@ -213,19 +323,23 @@ def _preview() -> rx.Component:
                 bg=SURFACE,
                 border_radius="8px 8px 0 0",
             ),
-            rx.box(
-                rx.foreach(
-                    GenerativeState.current_layout.blocks,
-                    render_block,
+            rx.cond(
+                GenerativeState.layout_mode == "canvas",
+                _canvas(),
+                rx.box(
+                    rx.foreach(
+                        GenerativeState.current_layout.blocks,
+                        render_block,
+                    ),
+                    width="100%",
+                    bg=BG,
+                    border_radius="0 0 8px 8px",
+                    overflow="hidden",
                 ),
-                width="100%",
-                bg=BG,
-                border_radius="0 0 8px 8px",
-                overflow="hidden",
             ),
             spacing="0",
             width="100%",
-            max_width="960px",
+            max_width="1040px",
             margin="0 auto",
             border=f"1px solid {BORDER}",
             border_radius="8px",

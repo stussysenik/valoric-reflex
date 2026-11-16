@@ -4,3 +4,5 @@ __pycache__/
 assets/external/
 *.db
 *.py[cod]
+*.db-shm
+*.db-wal

@@ -157,6 +157,15 @@ class GenerativeState(rx.State):
     # --- the generated layout (Pydantic model, held directly) ---
     current_layout: AppLayout = AppLayout()
 
+    # --- spatial (valoric) layout mode ---
+    # "stack" = ordered vertical blocks (content layout);
+    # "canvas" = constraint-driven spatial composition (generative layout).
+    layout_mode: str = "stack"
+    spatial_strategy: str = "best"
+    spatial_seed: int = 7
+    spatial_weights: dict[str, float] = {k: 1.0 for k in
+        ("balance", "density", "whitespace", "rhythm", "proportion")}
+
     # --- streaming tokens (for future token-by-token display) ---
     stream_tokens: list[str] = []
 
@@ -178,6 +187,39 @@ class GenerativeState(rx.State):
         function call: model in, component out.
         """
         return render_layout(self.current_layout)
+
+    @rx.var
+    def spatial_placements(self) -> list[dict]:
+        """Precomputed block placements for the canvas (typed list for foreach)."""
+        from valoric_reflex.generative.spatial import compute_placements, CONSTRAINTS
+        blocks = list(self.current_layout.blocks)
+        if not blocks:
+            return []
+        weights = {k: float(self.spatial_weights.get(k, 1.0)) for k in CONSTRAINTS}
+        return compute_placements(blocks, weights, int(self.spatial_seed),
+                                  self.spatial_strategy)["placements"]
+
+    @rx.var
+    def spatial_score(self) -> float:
+        """Valoric score of the current spatial composition."""
+        from valoric_reflex.generative.spatial import compute_placements, CONSTRAINTS
+        blocks = list(self.current_layout.blocks)
+        if not blocks:
+            return 0.0
+        weights = {k: float(self.spatial_weights.get(k, 1.0)) for k in CONSTRAINTS}
+        return compute_placements(blocks, weights, int(self.spatial_seed),
+                                  self.spatial_strategy)["score"]
+
+    @rx.var
+    def spatial_breakdown(self) -> dict[str, float]:
+        """Per-constraint scores for the current spatial composition."""
+        from valoric_reflex.generative.spatial import compute_placements, CONSTRAINTS
+        blocks = list(self.current_layout.blocks)
+        if not blocks:
+            return {k: 0.0 for k in CONSTRAINTS}
+        weights = {k: float(self.spatial_weights.get(k, 1.0)) for k in CONSTRAINTS}
+        return compute_placements(blocks, weights, int(self.spatial_seed),
+                                  self.spatial_strategy)["breakdown"]
 
     # ------------------------------------------------------------------
     # Event handlers
@@ -290,6 +332,19 @@ class GenerativeState(rx.State):
         self.stream_tokens = []
         self.error_message = ""
         self.saved_message = ""
+
+    # --- spatial (valoric) handlers ---
+    def set_mode(self, mode: str) -> None:
+        self.layout_mode = mode
+
+    def set_spatial_weight(self, key: str, value: float) -> None:
+        self.spatial_weights[key] = value
+
+    def set_spatial_strategy(self, value: str) -> None:
+        self.spatial_strategy = value
+
+    def reseed_spatial(self) -> None:
+        self.spatial_seed += 1
 
     def save_project(self) -> None:
         """Save the current layout to SQLite."""
